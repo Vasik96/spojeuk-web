@@ -331,6 +331,13 @@ export class VehicleLayer {
     this.fade.initDotMode(map.getZoom() < DOT_ZOOM);
     this._addLayer();
     this._loop = this._loop.bind(this);
+    this._looping = false;
+  }
+
+  /** Smyčka kreslení štítků běží jen, dokud je co kreslit (dřív běžela pořád, 60× za sekundu i bez práce). */
+  _kick() {
+    if (this._looping) return;
+    this._looping = true;
     requestAnimationFrame(this._loop);
   }
 
@@ -365,7 +372,9 @@ export class VehicleLayer {
     if (this.items.size) this.fade.startAppear();
     this._rebuild = true;
     this._camKey = null;
-    this.map.triggerRepaint();
+    if (this.queue.size) this._kick();
+    // schovaná mapa (mobil, záložka Spoje) se kvůli novým polohám nepřekresluje; setVisible(true) ji překreslí
+    if (this.visible) this.map.triggerRepaint();
   }
 
   _meta(it) {
@@ -461,6 +470,7 @@ export class VehicleLayer {
     this._rebuild = true;
     // obrázky v atlasu jsou pryč: nakreslit znovu
     for (const it of this.items.values()) this.queue.add(it.key);
+    this._kick();
   }
 
   _glFree(gl) {
@@ -511,6 +521,7 @@ export class VehicleLayer {
     this._initTex(tex);
     this._back = { tex, rects: new Map(), ax: 2, ay: 2, arow: 0 };
     for (const it of this.items.values()) this.queue.add(it.key);
+    this._kick();
     return true;
   }
 
@@ -565,6 +576,7 @@ export class VehicleLayer {
       }
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       this.uploads = [];
+      if (!this.queue.size) this._visMissing = 0;   // vše v atlasu
       if (!this._back) this._rebuild = true;
     }
     // nový atlas hotový (všechny štítky současných vozidel): přepnout naráz
@@ -572,7 +584,7 @@ export class VehicleLayer {
       let done = true;
       for (const it of this.items.values()) if (!this._back.rects.has(it.key)) { done = false; break; }
       if (done) this._swapBack();
-      else for (const it of this.items.values()) if (!this._back.rects.has(it.key)) this.queue.add(it.key);
+      else { for (const it of this.items.values()) if (!this._back.rects.has(it.key)) this.queue.add(it.key); this._kick(); }
     }
   }
 
@@ -708,7 +720,7 @@ export class VehicleLayer {
     const dpr = this._mapDpr();
     if (dpr !== this._dpr) {
       this._dpr = dpr; this.selBmp.clear();
-      if (this.gl) { this._atlasReset(); for (const it of this.items.values()) this.queue.add(it.key); }
+      if (this.gl) { this._atlasReset(); for (const it of this.items.values()) this.queue.add(it.key); this._kick(); }
     }
     this.w = r.width; this.h = r.height;
     this.canvas.width = Math.round(r.width * dpr); this.canvas.height = Math.round(r.height * dpr);
@@ -717,9 +729,14 @@ export class VehicleLayer {
   }
 
   _loop() {
+    if (!this.gl) { this._looping = false; return; }
+    if (!this.queue.size) {
+      // vše nakreslené: smyčka stojí do další práce (_kick); poslední štítky nahraje render (_upload)
+      if (!this.uploads.length) this._visMissing = 0;
+      this._looping = false;
+      return;
+    }
     requestAnimationFrame(this._loop);
-    if (!this.gl) return;
-    if (!this.queue.size) { if (!this.uploads.length) this._visMissing = 0; return; }
     // štítky po malých dávkách (při pohybu mapy menších, ať nebere čas snímkům mapy); nahrají se v příštím snímku.
     // Nejdřív vozidla v záběru (s okrajem), ať se po otevření mapy ukážou štítky hned tam, kam se člověk dívá.
     const t0 = performance.now(), budget = this.map.isMoving() ? 2 : 6;

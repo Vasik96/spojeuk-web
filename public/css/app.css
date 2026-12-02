@@ -164,8 +164,9 @@ body { overscroll-behavior: none; }
 .chip.status small.source-label { display: block; color: var(--ink-2); }
 .chip.status .source-stale { color: var(--late); }
 .chip.warn { left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 76px); background: var(--warn-bg); color: var(--warn); font-size: .88rem; border-color: transparent; max-width: 460px; }
-.chip.clear-route { right: 12px; top: calc(env(safe-area-inset-top) + 12px); padding: .6rem 1.1rem; color: var(--ink); font-weight: 600; cursor: pointer; }
-.route-dismiss { display: none; position: absolute; z-index: 4; left: 12px; bottom: 12px; width: 48px; height: 48px; place-items: center; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
+/* tlačítko „Zrušit zobrazení trasy“: původní vzhled (průsvitné, rozmazané pozadí, plovoucí stín) */
+.chip.clear-route { right: 12px; top: calc(env(safe-area-inset-top) + 12px); padding: .6rem 1.1rem; color: var(--ink); font-weight: 650; cursor: pointer; border-radius: 20px; background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px); box-shadow: var(--shadow-float); border: 1px solid var(--line); }
+.route-dismiss { display: none; position: absolute; z-index: 4; left: 12px; bottom: 12px; width: 48px; height: 48px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: color-mix(in srgb, var(--surface) 94%, transparent); color: var(--ink); box-shadow: var(--shadow-float); backdrop-filter: blur(10px); }
 .route-dismiss .icon { width: 1.4rem; height: 1.4rem; }
 .chip[hidden] { display: none; }
 @media (max-width: 640px) {
@@ -250,7 +251,7 @@ body { overscroll-behavior: none; }
 .kind-ico .icon { width: 22px; height: 22px; }
 .kind-txt { min-width: 0; }
 .kind-txt strong, .kind-txt small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cat-btn { display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink-2); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; max-width: 100%; }
+.cat-btn { display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--brand-50); color: var(--ink-2); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; max-width: 100%; }
 .cat-btn .icon { width: 1.05rem; height: 1.05rem; flex: none; }
 .cat-btn .chev { width: .9rem; height: .9rem; }
 .cat-btn #mode-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

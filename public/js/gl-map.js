@@ -56,6 +56,7 @@ export class MapView {
 
     const L = ml();
     L.setWorkerUrl('/vendor/maplibre-gl-csp-worker.js');
+    L.prewarm?.();   // workery pro dlaždice se spustí hned, ne až s prvním stylem
     this.map = new L.Map({
       container: host,
       style: EMPTY(this.theme === 'dark' ? '#2a2f3a' : '#e8f1fa'),
@@ -68,6 +69,12 @@ export class MapView {
       pixelRatio: Math.min(2, window.devicePixelRatio || 1),
       // plynulejší kolečko myši (výchozí je dost skokové)
       scrollZoom: true,
+      // styl je od CARTO / OpenFreeMap, kontrola proti schématu jen zdržuje start (stovky vrstev a výrazů)
+      validateStyle: false,
+      // prošlé dlaždice v cache se při posunu znovu nestahují a nezpracovávají (podklad se během jízdy nemění)
+      refreshExpiredTiles: false,
+      // dlaždice, které už nejsou potřeba (rychlý zoom přes několik úrovní), se přestanou stahovat
+      cancelPendingTileRequestsWhileZooming: true,
     });
     this.map.touchZoomRotate.disableRotation();
     this.map.keyboard.disableRotation?.();
