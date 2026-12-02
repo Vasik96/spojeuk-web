@@ -11,7 +11,7 @@ import { t } from './i18n.js';
 // Oddáleno (pod DOT_ZOOM) tečky, přiblíženo štítky s číslem linky; přechod mezi nimi i objevení vozidel po otevření
 // mapy se plynule prolíná ([Fade], průhlednost celé vrstvy). Vybrané vozidlo kreslí canvas nad mapou.
 
-export const DOT_ZOOM = 11;           // stejně jako DOT_ZOOM_ML v appce (MapLibre má stejné zoomy jako web)
+export const DOT_ZOOM = 8.8;          // jako appka: štítky od Google zoomu 9,8 = MapLibre 8,8 (web má zoomy MapLibre)
 const DOT_HYST = 0.15;                // hystereze proti blikání na hranici
 const LABEL_MAX = 1500;               // víc štítků v záběru = nečitelné a drahé: zůstanou tečky
 const STALE_S = 60;                   // starší poloha: poloprůhledně (jako v appce)
