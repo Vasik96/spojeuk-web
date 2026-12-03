@@ -51,6 +51,12 @@ export class ShapeStore {
     return this._pack;
   }
 
+  /**
+   * Stáhne shapes.bin předem (~2 MB). Dřív se stahoval až při první trase, takže ta se na mobilu
+   * 2–5 s kreslila rovnými čarami; chyba se ignoruje (trasa to zkusí znovu).
+   */
+  prefetch() { this._load().catch(() => {}); }
+
   /** Body tvaru (číslo shp z timetable, 1…) nebo null. */
   async points(shp) {
     if (!shp) return null;

@@ -1800,6 +1800,8 @@ async function boot() {
   // (~0,1 s na počítači, na telefonu několikrát víc) a dřív blokovala zpracování stylu mapy: postaví se až po
   // prvním vykreslení mapy, v nečinnosti prohlížeče.
   afterMapSettled(() => {
+    // tvary tras hned po vykreslení mapy (dlaždice mají přednost), ať první trasa nečeká na stažení
+    S.shapes.prefetch();
     try {
       S.stopIdx = new StopIndex(S.tt);
       S.slayer = new StopLayer(S.map.map, S.stopIdx);
