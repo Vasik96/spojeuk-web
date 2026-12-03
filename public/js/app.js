@@ -4,6 +4,7 @@ import { loadTimetable } from './timetable.js';
 import { Planner, describeJourney } from './planner.js';
 import { suggest, nearestPlaces } from './suggest.js';
 import { LiveTracker, fetchVehicles, sourceStatusParts, vehicleUid, travelHeading } from './live.js';
+import { VehicleHold } from './vehicle-hold.js';
 import { MapView } from './gl-map.js';
 import { VehicleLayer, CATEGORIES, vehicleStyle, baseStyle, vehicleMode, lateMinutes, STYLES, LATE_COLOR } from './vehicle-layer.js';
 import { ShapeStore, legRoute, osrmRoute, footRoute, footDistances, WALK_M_PER_MIN } from './shapes.js';
@@ -13,7 +14,7 @@ import { StopLayer } from './stop-layer.js';
 import { rideIndices, activeLegIndex, transferStatus, arrivingBy, distanceToRouteM } from './journey-logic.js';
 import {
   prettyName, splitStopName, stopLabel, hhmm, pragueNow, addDays, dayDiff, dayToIso, isoToDay, fmtMinutes, fmtDist,
-  pluralStops, pluralTransfers, pluralMidStops, ageLabel, fmtDayShort, DAY_NAMES, weekday, NBSP, dedupeByUid, distanceM,
+  pluralStops, pluralTransfers, pluralMidStops, ageLabel, fmtDayShort, DAY_NAMES, weekday, NBSP, dedupeByUid, distanceM, minutesUntil, msToNextMinute,
 } from './util.js';
 import { t, LANG, LOCALE, applyStatic, langPref, setLangPref } from './i18n.js';
 import { lineKind } from './line-kinds.js';
@@ -1095,14 +1096,15 @@ async function refreshNearby({ relocate = false } = {}) {
 }
 
 function renderNearby() {
-  const el = $('#nearby'), nb = S.nearby;
-  if (!nb) { el.hidden = true; return; }
+  // pozor: ne `nb` (zakrylo by funkci nb() níž → "nb is not a function" a odjezdy se nevykreslily)
+  const el = $('#nearby'), near = S.nearby;
+  if (!near) { el.hidden = true; return; }
   const now = pragueNow();
-  const rows = nb.deps.map((d, i) => {
-    const min = Math.round((d.dep - now.sec) / 60);
+  const rows = near.deps.map((d, i) => {
+    const min = minutesUntil(d.dep, now.sec);
     return `<li><button type="button" class="dep-row" data-i="${i}">${depBadgeHtml(S.tt.trips[d.tid])}<span class="dep-head">${esc(t('direction.lc', { head: d.isTrain ? d.head : stopLabel(d.head) }))}</span><span class="dep-time"><strong>${hhmm(d.dep % 86400)}</strong><small>${min <= 0 ? t('dep.now') : nb(t('dep.in', { n: min }))}</small></span></button></li>`;
   }).join('');
-  el.innerHTML = `<header class="nearby-head">${icon('pin')}<div><small id="nearby-title">${esc(t('nearby.title', { dist: fmtDist(nb.distM) }))}</small><strong>${esc(stopLabel(prettyName(nb.place)))}</strong></div>
+  el.innerHTML = `<header class="nearby-head">${icon('pin')}<div><small id="nearby-title">${esc(t('nearby.title', { dist: fmtDist(near.distM) }))}</small><strong>${esc(stopLabel(prettyName(near.place)))}</strong></div>
       <button type="button" class="link-btn" data-act="stop">${t('onMap')}</button></header>
     ${rows ? `<ol class="stop-deps">${rows}</ol>` : `<p class="age">${t('dep.none2')}</p>`}`;
   el.hidden = false;
@@ -1328,8 +1330,10 @@ $('#clear-route').addEventListener('click', clearOverlay);
 $('#clear-route-icon').addEventListener('click', clearOverlay);
 
 // ───────────── vozidla ─────────────
+// vůz, který na chvíli vypadne z odpovědi (PID), se na mapě 60 s drží, ať nezmizí a nevrátí se se škubnutím
+const vehicleHold = new VehicleHold();
 function updateVehicleMarkers() {
-  S.vlayer?.setVehicles(S.vehicles);
+  S.vlayer?.setVehicles(vehicleHold.apply(S.vehicles, Date.now()));
 }
 
 async function pollVehicles() {
@@ -1558,7 +1562,7 @@ function drawStopSheet(name, deps) {
   S.stopDepsKey = S.stopSel?.key;
   const rows = (deps || []).map((d, i) => {
     const t = S.tt?.trips[d.tid];
-    const min = Math.round((d.dep - now.sec) / 60);
+    const min = minutesUntil(d.dep, now.sec);
     const when = min <= 0 ? T('dep.now') : nb(T('dep.in', { n: min }));
     const head = d.isTrain ? d.head : stopLabel(d.head);
     const style = d.agency != null ? { isTrain: d.isTrain, agency: d.agency, line: d.line } : t;
@@ -1808,13 +1812,30 @@ async function boot() {
   const built = S.tt.meta.built ? new Date(S.tt.meta.built).toLocaleDateString(LOCALE) : '';
   $('#data-info').textContent = built ? t('dataInfo', { date: built, n: S.tt.meta.trips.toLocaleString(LOCALE) }) : '';
   pollVehicles();
-  setInterval(() => {
-    if (S.journeys.length && !S.loadingMore) renderResults();
-    if (S.detail) renderDetail();
-  }, 30000);
+  scheduleMinuteTick();
+  // po návratu na kartu (prohlížeč časovače na pozadí brzdí) se odpočty obnoví hned, ne až za minutu
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    refreshNearby();
+    minuteTick();
+    scheduleMinuteTick();
+  });
   setInterval(() => refreshNearby(), 60000);
   autoLocate();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+/** Odpočty "za X min" přesně se změnou minuty na hodinách (dřív každých 30 s, tedy až o 30 s později). */
+function minuteTick() {
+  renderNearby();
+  const st = S.stopSel;
+  if (st && !st.remote) renderStopSheet();
+  else if (st && S.stopDeps && S.stopDepsKey === st.key) drawStopSheet(st.name, S.stopDeps);   // bez nového dotazu
+  if (S.journeys.length && !S.loadingMore) renderResults();
+  if (S.detail) renderDetail();
+}
+function scheduleMinuteTick() {
+  clearTimeout(S.minuteTimer);
+  S.minuteTimer = setTimeout(() => { minuteTick(); scheduleMinuteTick(); }, msToNextMinute());
 }
 /** Spustí fn, až je mapa poprvé vykreslená (nebo nejpozději po 2,5 s) a prohlížeč má volno. */
 function afterMapSettled(fn) {

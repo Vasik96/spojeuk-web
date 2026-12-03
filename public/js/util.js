@@ -143,6 +143,18 @@ export function distanceM(la1, lo1, la2, lo2) {
  * (DÚK „regional“ × DPMÚL „city“) a fúze je nesloučí; mapa drží značky podle uid, takže by se
  * z duplicity stala jedna značka na špatném místě. Ponechá se čerstvější poloha, při shodě první (vyšší priorita).
  */
+/**
+ * Celé minuty do odjezdu zaokrouhlené nahoru, jako v appce: odpovídají rozdílu časů na hodinách
+ * (odjezd 16:06, teď 15:55:30 → 11). 0 a méně = odjíždí teď / už odjel.
+ */
+export function minutesUntil(depSec, nowSec) {
+  const secs = depSec - nowSec;
+  return secs > 0 ? Math.ceil(secs / 60) : Math.trunc(secs / 60);
+}
+
+/** Ms do začátku další minuty (+ rezerva, ať probuzení nepadne těsně před přelom). */
+export function msToNextMinute(ms = Date.now()) { return 60_000 - (ms % 60_000) + 30; }
+
 export function dedupeByUid(vehicles, uidOf) {
   const best = new Map();
   for (const v of vehicles) {
