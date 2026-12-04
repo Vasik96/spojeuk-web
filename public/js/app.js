@@ -7,7 +7,7 @@ import { LiveTracker, fetchVehicles, sourceStatusParts, vehicleUid, travelHeadin
 import { VehicleHold } from './vehicle-hold.js';
 import { MapView } from './gl-map.js';
 import { VehicleLayer, CATEGORIES, vehicleStyle, baseStyle, vehicleMode, lateMinutes, STYLES, LATE_COLOR } from './vehicle-layer.js';
-import { ShapeStore, legRoute, osrmRoute, footRoute, footDistances, WALK_M_PER_MIN } from './shapes.js';
+import { ShapeStore, shapeFits, legRoute, osrmRoute, footRoute, footDistances, WALK_M_PER_MIN } from './shapes.js';
 import { store } from './store.js';
 import { StopIndex, STOP_DEPARTURE_HOURS } from './stops.js';
 import { StopLayer } from './stop-layer.js';
@@ -447,8 +447,9 @@ async function getLocation({ waitMs = 7000 } = {}) {
         if (e.code === 1) { stop(); rej(new Error(t('loc.denied'))); }
         else if (best) finish();
       },
-      // čerstvá poloha (ne z cache), s GPS když je
-      { enableHighAccuracy: true, timeout: waitMs, maximumAge: 0 });
+      // čerstvá poloha (ne z cache), s GPS když je; accuracyMode žádá přesnou polohu tam, kde prohlížeč
+      // nabízí volbu přesná / přibližná (Chrome, nová Geolocation API), ostatní prohlížeče ji ignorují
+      { enableHighAccuracy: true, accuracyMode: 'precise', timeout: waitMs, maximumAge: 0 });
   });
 }
 
@@ -1686,7 +1687,9 @@ function drawVehicleRoute(d) {
   const routeMarkers = pinRouteEnds(route);
   const gen = overlayGen;
   // tvar ze serveru už je nakreslený; jinak z shapes.bin, u autobusu bez tvaru po silnici přes OSRM
+  // tvar, který na zastávky spoje nesedí (cizí spoj), se zahodí a autobus jede po silnici
   (d.shape ? Promise.resolve(null) : S.shapes.points(d.trip.shp))
+    .then((r) => (r && shapeFits(r, d.route) ? r : null))
     .then((r) => r || (d.shape || d.trip.isTrain ? null : osrmRoute(d.route)))
     .then((r) => {
       if (!r || gen !== overlayGen) return;
@@ -1792,7 +1795,8 @@ async function boot() {
     pollVehiclesSafe();
     return;
   }
-  S.shapes = new ShapeStore(CONFIG.SHAPES_URL);
+  // čísla tvarů patří ke konkrétnímu sestavení timetable.json: verze v adrese obejde starou kopii v cache
+  S.shapes = new ShapeStore(`${CONFIG.SHAPES_URL}?v=${encodeURIComponent(S.tt.meta?.built || '')}`);
   S.planner = new Planner(S.tt);
   S.live = new LiveTracker(S.tt);
   S.index = S.tt.placeIndex();

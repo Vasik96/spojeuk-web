@@ -223,7 +223,7 @@ function serveFile(req, res, file) {
   const enc = c.br && /\bbr\b/.test(accept) ? 'br' : c.gz && /\bgzip\b/.test(accept) ? 'gzip' : null;
   const body = enc === 'br' ? c.br : enc === 'gzip' ? c.gz : c.raw;
   // data a service worker se kontrolují vždy, ostatní se krátce cachují
-  const cc = file === DATA_FILE || ext === '.html' || file.endsWith('sw.js') ? 'no-cache' : 'public, max-age=300';
+  const cc = file === DATA_FILE || file.endsWith('shapes.bin') || ext === '.html' || file.endsWith('sw.js') ? 'no-cache' : 'public, max-age=300';
   const headers = { ...SECURITY, 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': cc, etag: c.etag, vary: 'accept-encoding' };
   if (enc) headers['content-encoding'] = enc;
   if (req.headers['if-none-match'] === c.etag) { res.writeHead(304, headers); return res.end(); }

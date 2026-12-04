@@ -173,6 +173,20 @@ export function sliceBetween(pts, stops, board, alight) {
   return path.slice(a, b);
 }
 
+/**
+ * Sedí tvar na zastávky spoje? Pojistka proti cizímu tvaru (jiná verze shapes.bin než timetable.json):
+ * první i poslední zastávka a aspoň 85 % ostatních musí ležet do 500 m od tvaru.
+ */
+export function shapeFits(pts, stops) {
+  if (!pts || pts.length < 2 || stops.length < 2) return false;
+  const path = new Path(pts);
+  const near = (s) => path.candidates(s[0], s[1], 500).length > 0;
+  if (!near(stops[0]) || !near(stops[stops.length - 1])) return false;
+  let ok = 0;
+  for (const s of stops) if (near(s)) ok++;
+  return ok >= stops.length * 0.85;
+}
+
 /** Celá trasa spoje (shape) nebo null. */
 export async function tripShape(store, trip) { return store.points(trip.shp); }
 
