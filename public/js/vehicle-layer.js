@@ -599,8 +599,9 @@ export class VehicleLayer {
       if (uid === this.selected || uid === this.flash) continue;   // vybrané kreslí canvas
       list.push(it);
     }
-    list.sort((a, b) => (a.style === 'CHRISTMAS') - (b.style === 'CHRISTMAS'));   // vánoční vozy se kreslí poslední = nad ostatními (stabilní řazení)
     this._spread(list);
+    // vozy na jednom místě za sebou: zadní dřív (it.sz), vánoční vozy úplně navrch (stabilní řazení)
+    list.sort((a, b) => (a.style === 'CHRISTMAS') - (b.style === 'CHRISTMAS') || a.sz - b.sz);
     const now = performance.now();
     const ox = (this._ox = this.map.getCenter ? wxOf(this.map.getCenter().lng) : 0.5);
     const oy = (this._oy = wyOf(this.map.getCenter().lat));
@@ -639,7 +640,7 @@ export class VehicleLayer {
   }
 
   /**
-   * Rozestoupení štítků, které se na obrazovce překrývají (label-spread.js): posun it.ox / it.oy v px obrazovky.
+   * Vozy na stejném místě za sebou (label-spread.js): posun it.ox / it.oy v px obrazovky, it.sz pořadí v balíčku.
    * Jen ve štítkovém režimu a podle zoomu / otočení, při kterém se počítalo (_render ho při změně přepočítá).
    */
   _spread(list) {
@@ -650,7 +651,7 @@ export class VehicleLayer {
       const it = uid && this.items.get(uid);
       if (it && !(this.filter && !this.filter.has(it.cat)) && !all.includes(it)) all.push(it);
     }
-    for (const it of this.items.values()) it.ox = it.oy = 0;
+    for (const it of this.items.values()) it.ox = it.oy = it.sz = 0;
     if (this.fade.dotMode || all.length < 2) return;
     const ws = 512 * 2 ** zoom, b = (bearing * Math.PI) / 180, cb = Math.cos(b), sb = Math.sin(b);
     const boxes = [], idx = [];
@@ -662,8 +663,8 @@ export class VehicleLayer {
       boxes.push({ x: wx * cb + wy * sb, y: -wx * sb + wy * cb, hw: r.hw, hh: r.hh });
       idx.push(it);
     }
-    const off = spreadLabels(boxes);
-    idx.forEach((it, i) => { it.ox = off[i * 2]; it.oy = off[i * 2 + 1]; });
+    const { off, z } = spreadLabels(boxes);
+    idx.forEach((it, i) => { it.ox = off[i * 2]; it.oy = off[i * 2 + 1]; it.sz = z[i]; });
   }
 
   _bindAttribs(gl, buf) {
