@@ -1,6 +1,5 @@
 // Vozidla na mapě: vlastní WebGL vrstva uvnitř MapLibre (kreslí se v jednom snímku s mapou, na GPU).
 import { t } from './i18n.js';
-import { stackLabels } from './label-spread.js';
 //
 // Historie: DOM značky (~3 000 elementů) a pak canvas 2D (tisíce drawImage za snímek) zasekávaly zoom na mobilu,
 // vrstvy MapLibre (GeoJSON) zase při každé změně dat znovu rozvrhovaly všechny štítky, takže pohyb vozidel
@@ -243,7 +242,7 @@ export const GL_LAYER = 'veh-gl';
 const MOVE_MS = 1000;          // přesun na novou polohu ze serveru (bez předpovědi pohybu)
 const TELEPORT_M = 3000;       // větší skok se neanimuje (jiný spoj, chyba polohy)
 const M_PER_DEG = 111_320;
-const FLOATS = 20;             // na vrchol: from(2) to(2) t0(1) corner(2) half(2) uv(4) color(4) late(1) off(2)
+const FLOATS = 18;             // na vrchol: from(2) to(2) t0(1) corner(2) half(2) uv(4) color(4) late(1)
 
 const rgba = (hex, a = 1) => [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255, a];
 const wxOf = (lng) => (lng + 180) / 360;
@@ -255,7 +254,7 @@ const easeOut = (l) => 1 - (1 - l) * (1 - l);   // zpomalení na konci (přesun 
 
 const VS = `
 attribute vec2 a_from; attribute vec2 a_to; attribute float a_t0; attribute vec2 a_corner; attribute vec2 a_half;
-attribute vec4 a_uv; attribute vec4 a_color; attribute float a_late; attribute vec2 a_off;
+attribute vec4 a_uv; attribute vec4 a_color; attribute float a_late;
 uniform mat4 u_matrix; uniform float u_time; uniform float u_dur; uniform vec2 u_vp; uniform float u_dpr;
 varying vec2 v_uv; varying vec2 v_local; varying vec4 v_color; varying float v_dot; varying float v_late;
 void main() {
@@ -263,8 +262,7 @@ void main() {
   float t = 1.0 - (1.0 - l) * (1.0 - l);
   vec4 c = u_matrix * vec4(mix(a_from, a_to, t), 0.0, 1.0);
   // střed na celé pixely displeje a velikost v celých pixelech = štítek 1:1 s atlasem (ostrý)
-  // a_off: rozestoupení překrývajících se štítků (px obrazovky, y dolů), viz label-spread.js
-  vec2 px = floor((c.xy / c.w * 0.5 + 0.5) * u_vp * u_dpr + 0.5) + floor(vec2(a_off.x, -a_off.y) * u_dpr + 0.5);
+  vec2 px = floor((c.xy / c.w * 0.5 + 0.5) * u_vp * u_dpr + 0.5);
   vec2 q = (px + a_corner * a_half * u_dpr) / (u_vp * u_dpr) * 2.0 - 1.0;
   gl_Position = vec4(q * c.w, c.z, c.w);
   vec2 k = a_corner * 0.5 + 0.5;
@@ -456,7 +454,7 @@ export class VehicleLayer {
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
     this.prog = pr;
     this.attr = {};
-    for (const n of ['a_from', 'a_to', 'a_t0', 'a_corner', 'a_half', 'a_uv', 'a_color', 'a_late', 'a_off']) this.attr[n] = gl.getAttribLocation(pr, n);
+    for (const n of ['a_from', 'a_to', 'a_t0', 'a_corner', 'a_half', 'a_uv', 'a_color', 'a_late']) this.attr[n] = gl.getAttribLocation(pr, n);
     this.uni = {};
     for (const n of ['u_matrix', 'u_time', 'u_dur', 'u_vp', 'u_dpr', 'u_tex', 'u_opacity']) this.uni[n] = gl.getUniformLocation(pr, n);
     this.bufDots = gl.createBuffer();
@@ -599,9 +597,7 @@ export class VehicleLayer {
       if (uid === this.selected || uid === this.flash) continue;   // vybrané kreslí canvas
       list.push(it);
     }
-    this._spread(list);
-    // vozy na jednom místě za sebou: zadní dřív (it.sz), vánoční vozy úplně navrch (stabilní řazení)
-    list.sort((a, b) => (a.style === 'CHRISTMAS') - (b.style === 'CHRISTMAS') || a.sz - b.sz);
+    list.sort((a, b) => (a.style === 'CHRISTMAS') - (b.style === 'CHRISTMAS'));   // vánoční vozy se kreslí poslední = nad ostatními (stabilní řazení)
     const now = performance.now();
     const ox = (this._ox = this.map.getCenter ? wxOf(this.map.getCenter().lng) : 0.5);
     const oy = (this._oy = wyOf(this.map.getCenter().lat));
@@ -618,7 +614,6 @@ export class VehicleLayer {
         arr[o++] = uv[0]; arr[o++] = uv[1]; arr[o++] = uv[2]; arr[o++] = uv[3];
         arr[o++] = col[0]; arr[o++] = col[1]; arr[o++] = col[2]; arr[o++] = col[3];
         arr[o++] = it.late ? 1 : 0;
-        arr[o++] = it.ox || 0; arr[o++] = it.oy || 0;
       }
     };
     const DOT_UV = [-1, -1, -1, -1];
@@ -639,32 +634,13 @@ export class VehicleLayer {
     this._rebuild = false;
   }
 
-  /**
-   * Vozy na stejném místě za sebou (label-spread.js): svislý posun it.oy v px obrazovky, it.sz pořadí v balíčku.
-   * Jen ve štítkovém režimu; skupiny podle polohy vozů, takže se při zoomu nepřepočítávají.
-   */
-  _spread(list) {
-    const all = list.slice();
-    for (const uid of [this.selected, this.flash]) {
-      const it = uid && this.items.get(uid);
-      if (it && !(this.filter && !this.filter.has(it.cat)) && !all.includes(it)) all.push(it);
-    }
-    for (const it of this.items.values()) it.ox = it.oy = it.sz = 0;
-    this._spreadDot = this.fade.dotMode;
-    if (this.fade.dotMode || all.length < 2) return;   // tečky: žádný balíček
-    // skupiny podle skutečné polohy (nezávisle na zoomu): při zoomování se balíček nehýbe
-    const { dy, z } = stackLabels(all.map((it) => it.tx), all.map((it) => it.ty));
-    all.forEach((it, i) => { it.oy = dy[i]; it.sz = z[i]; });
-  }
-
-
   _bindAttribs(gl, buf) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     const st = FLOATS * 4;
     const a = this.attr;
     const set = (loc, n, off) => { if (loc < 0) return; gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, st, off * 4); };
     set(a.a_from, 2, 0); set(a.a_to, 2, 2); set(a.a_t0, 1, 4); set(a.a_corner, 2, 5); set(a.a_half, 2, 7);
-    set(a.a_uv, 4, 9); set(a.a_color, 4, 13); set(a.a_late, 1, 17); set(a.a_off, 2, 18);
+    set(a.a_uv, 4, 9); set(a.a_color, 4, 13); set(a.a_late, 1, 17);
   }
 
   _render(gl, args) {
@@ -691,8 +667,6 @@ export class VehicleLayer {
     const zoomOk = dotNow ? zoom >= DOT_ZOOM + DOT_HYST : zoom >= DOT_ZOOM;
     const countOk = (this._nVis || 0) <= (dotNow ? LABEL_MAX : LABEL_MAX * 1.2);
     this.fade.setDotMode(!(zoomOk && countOk));
-    // balíčky vozů na jednom místě jen ve štítkovém režimu: při přepnutí z / do teček znovu (na zoomu jinak nezávisí)
-    if (this.fade.dotMode !== this._spreadDot) this._build(gl);
     this.fade.tick(now, this._visMissing > 0);
     const appear = this.visible ? this.fade.appear : 0;
     const dotA = this.fade.dotAlpha * appear, labA = this.fade.labelAlpha * appear;
@@ -807,7 +781,6 @@ export class VehicleLayer {
     this._hlDrawn = true;
     const now = performance.now();
     const p = this.map.project(this.position(uid));
-    p.x += it.ox || 0; p.y += it.oy || 0;   // rozestoupený štítek (_spread)
     const flash = uid === this.flash;
     const phase = flash ? (Math.floor(now / 400) % 2 === 0 ? 1 : 2) : 3;
     const k = `${it.line}|${it.style}|${phase}|${it.late ? 1 : 0}`;
@@ -827,7 +800,7 @@ export class VehicleLayer {
     if (!M) return null;
     const [x, y] = this._pos(it, now);
     const cx = M[0] * x + M[4] * y + M[12], cy = M[1] * x + M[5] * y + M[13], cw = M[3] * x + M[7] * y + M[15];
-    return [(cx / cw * 0.5 + 0.5) * this.w + (it.ox || 0), (1 - (cy / cw * 0.5 + 0.5)) * this.h + (it.oy || 0)];
+    return [(cx / cw * 0.5 + 0.5) * this.w, (1 - (cy / cw * 0.5 + 0.5)) * this.h];
   }
 
   /** Vozidla pod bodem (CSS px v mapě): víc přes sebe = všechna (výběr), jinak nejbližší s rezervou na prst. */
