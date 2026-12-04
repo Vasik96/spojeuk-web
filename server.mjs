@@ -120,6 +120,13 @@ async function stopDeparturesJson(q) {
   const r = s.departures(key, pragueNowServer());
   return r ? { status: 200, body: JSON.stringify(r) } : { status: 404, body: '{"error":"neznámá zastávka"}' };
 }
+async function stopSearchJson(q) {
+  const text = String(q.get('q') || '').trim().slice(0, 60);
+  if (text.length < 2) return { status: 200, body: '{"stops":[]}' };
+  const s = await getStops();
+  if (!s) return { status: 503, body: '{"error":"celostátní jízdní řád není k dispozici"}' };
+  return { status: 200, body: JSON.stringify({ stops: s.search(text, 8) }) };
+}
 async function tripJson(q) {
   const tid = Number(q.get('tid'));
   if (!Number.isInteger(tid) || tid <= 0) return { status: 400, body: '{"error":"špatné číslo spoje"}' };
@@ -284,10 +291,11 @@ const server = http.createServer(async (req, res) => {
       const r = await vehicleTripJson(url.searchParams);
       return send(req, res, r.status, r.body, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     }
-    if (url.pathname === '/api/stops' || url.pathname === '/api/stop-departures' || url.pathname === '/api/trip') {
-      const r = await (url.pathname === '/api/stops' ? stopsJson : url.pathname === '/api/trip' ? tripJson : stopDeparturesJson)(url.searchParams);
+    if (url.pathname === '/api/stops' || url.pathname === '/api/stop-departures' || url.pathname === '/api/trip' || url.pathname === '/api/stop-search') {
+      const handler = { '/api/stops': stopsJson, '/api/trip': tripJson, '/api/stop-search': stopSearchJson }[url.pathname] || stopDeparturesJson;
+      const r = await handler(url.searchParams);
       // zastávky se mění jen s jízdním řádem, odjezdy s časem (minuta)
-      const cache = url.pathname === '/api/stops' || url.pathname === '/api/trip' ? 'public, max-age=600' : 'public, max-age=30';
+      const cache = url.pathname === '/api/stop-departures' ? 'public, max-age=30' : 'public, max-age=600';
       return send(req, res, r.status, r.body, { ...JSON_HDR, 'cache-control': r.status === 200 ? cache : 'no-store' });
     }
     if (url.pathname === '/api/map-config') {

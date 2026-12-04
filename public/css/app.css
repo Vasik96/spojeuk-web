@@ -67,6 +67,8 @@ body { overscroll-behavior: none; }
 .suggest .forget { border: 0; background: transparent; color: var(--muted); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; }
 .suggest .forget:hover { background: var(--late-bg); color: var(--late); }
 .suggest .hint { cursor: default; color: var(--muted); font-size: .9rem; }
+.suggest li.outside .name, .suggest li.outside .ico { color: var(--muted); }
+.form-msg a, .outside-note a { color: inherit; font-weight: 650; }
 .suggest .hint:hover { background: transparent; }
 
 .opts { display: flex; flex-wrap: wrap; gap: .6rem; margin: .7rem 0 .2rem; }

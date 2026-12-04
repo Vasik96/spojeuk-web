@@ -14,7 +14,7 @@ import { StopIndex, STOP_DEPARTURE_HOURS } from './stops.js';
 import { StopLayer } from './stop-layer.js';
 import { rideIndices, activeLegIndex, transferStatus, arrivingBy, distanceToRouteM } from './journey-logic.js';
 import {
-  prettyName, splitStopName, stopLabel, hhmm, pragueNow, addDays, dayDiff, dayToIso, isoToDay, fmtMinutes, fmtDist,
+  foldText, prettyName, splitStopName, stopLabel, hhmm, pragueNow, addDays, dayDiff, dayToIso, isoToDay, fmtMinutes, fmtDist,
   pluralStops, pluralTransfers, pluralMidStops, ageLabel, fmtDayShort, DAY_NAMES, weekday, NBSP, dedupeByUid, distanceM, minutesUntil, msToNextMinute,
 } from './util.js';
 import { t, LANG, LOCALE, applyStatic, langPref, setLangPref } from './i18n.js';
@@ -360,6 +360,41 @@ function chooseVehicle(hits) {
 }
 
 // ───────────── napovídání zastávek ─────────────
+const APP_URL = 'https://github.com/Vasik96/spojeuk/releases/latest';
+
+/**
+ * Zastávky celostátního jízdního řádu (server, /api/stop-search), které prohlížeč nemá: jen kraj a vlaky.
+ * Vrací, co už je v cache; jinak se po chvíli (psaní) zeptá serveru a po odpovědi zavolá rerender.
+ */
+const outsideCache = new Map();
+let outsideTimer = 0;
+function outsideStops(q, rerender) {
+  const key = foldText(q.trim());
+  if (key.length < 3) return [];
+  const hit = outsideCache.get(key);
+  if (hit) return hit.filter(([name]) => !S.tt.places.has(name));
+  clearTimeout(outsideTimer);
+  outsideTimer = setTimeout(async () => {
+    try {
+      const r = await fetch(`/api/stop-search?q=${encodeURIComponent(q.trim())}`);
+      if (!r.ok) return;
+      const { stops } = await r.json();
+      if (outsideCache.size > 200) outsideCache.clear();
+      outsideCache.set(key, stops || []);
+      if (stops?.length) rerender();
+    } catch { /* bez sítě: jen místní návrhy */ }
+  }, 300);
+  return [];
+}
+
+/** Hláška u formuláře: spojení z / do zastávky mimo Ústecký kraj hledá zatím jen appka. */
+function outsideMessage(place) {
+  const m = $('#form-msg');
+  m.innerHTML = `${esc(t('outside.search', { stop: prettyName(place) }))} <a href="${APP_URL}" target="_blank" rel="noopener">${esc(t('outside.app'))}</a>`;
+  m.style.background = 'var(--brand-100)'; m.style.color = 'var(--brand-700)';
+  showEl(m);
+}
+
 function setupField(key) {
   const field = $(`[data-field="${key}"]`);
   const input = $('input', field), list = $('.suggest', field), clearBtn = $('[data-action="clear"]', field);
@@ -373,11 +408,18 @@ function setupField(key) {
   field.setValue = setValue;
 
   const close = () => { hideEl(list, { y: -4, duration: 130 }); input.setAttribute('aria-expanded', 'false'); active = -1; input.removeAttribute('aria-activedescendant'); };
-  const choose = (place) => { setValue(place); close(); typed = false; if (key === 'from' && !S.to) $('#to-input').focus(); };
+  const choose = (place) => {
+    const it = items.find((x) => x.place === place);
+    if (it?.outside) { close(); outsideMessage(place); return; }
+    setValue(place); close(); typed = false; if (key === 'from' && !S.to) $('#to-input').focus();
+  };
 
   const render = () => {
     const q = typed ? input.value : '';
     items = suggest(S.index, q, { usage: store.usage(), loc: S.loc, approxLoc: S.approxLoc, limit: 8 });
+    // zastávky mimo oblast (celostátní jízdní řád na serveru): web je ukáže, spojení odtud ale zatím hledá jen appka
+    const outside = items.length < 8 ? outsideStops(q, render) : [];
+    for (const [name, lat, lng] of outside.slice(0, 8 - items.length)) items.push({ place: name, outside: true, lat, lng });
     list.innerHTML = '';
     if (!items.length) {
       list.innerHTML = `<li class="hint" role="option" aria-disabled="true">${q ? t('suggest.none') : t('suggest.start')}</li>`;
@@ -386,7 +428,8 @@ function setupField(key) {
       const { stop, city } = splitStopName(prettyName(it.place));
       const li = document.createElement('li');
       li.id = `${key}-opt-${i}`; li.setAttribute('role', 'option'); li.dataset.i = i;
-      const meta = it.used && !q ? '' : Number.isFinite(it.dist) ? fmtDist(it.dist) : '';
+      const meta = it.outside ? t('suggest.outside') : it.used && !q ? '' : Number.isFinite(it.dist) ? fmtDist(it.dist) : '';
+      if (it.outside) li.classList.add('outside');
       li.innerHTML = `<span class="ico">${icon(it.used ? 'clock' : 'pin')}</span>
         <span class="txt"><span class="name">${esc(stop || it.place)}</span><span class="sub">${esc(city)}</span></span>
         ${meta ? `<span class="meta">${esc(meta)}</span>` : ''}
@@ -551,6 +594,12 @@ async function runSearch() {
   for (const key of ['from', 'to']) {
     const v = $(`#${key}-input`).value.trim();
     if (!S[key] && v) { const [first] = suggest(S.index, v, { usage: store.usage(), loc: S.loc, approxLoc: S.approxLoc, limit: 1 }); if (first) $(`[data-field="${key}"]`).setValue(first.place); }
+  }
+  // zastávka mimo kraj (napsaná, nevybraná): místo obecné chyby hláška o appce
+  for (const key of ['from', 'to']) {
+    const v = $(`#${key}-input`).value.trim();
+    const out = !S[key] && v ? outsideCache.get(foldText(v))?.find(([name]) => !S.tt.places.has(name)) : null;
+    if (out) return outsideMessage(out[0]);
   }
   if (!S.from || !S.to) return formMessage(t('err.pick'));
   if (S.from === S.to) return formMessage(t('err.same'));
@@ -1602,6 +1651,7 @@ function drawStopSheet(name, deps) {
     <h3>${t('deps')}</h3>
     <p class="stop-name">${esc(name)}</p>
     <p class="age">${t('deps.note', { n: STOP_DEPARTURE_HOURS })}</p>
+    ${S.stopSel?.remote ? `<p class="age outside-note">${esc(t('outside.sheet'))} <a href="${APP_URL}" target="_blank" rel="noopener">${esc(t('outside.app'))}</a></p>` : ''}
     ${body}`;
   showEl($('#sheet'));
 }
