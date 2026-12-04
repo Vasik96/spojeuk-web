@@ -649,9 +649,10 @@ function descOf(j) {
   return d;
 }
 
-function relative(j) {
+/** Odpočet do odjezdu spoje ([rideDep] z describeJourney), ne do začátku úvodní chůze. */
+function relative(d) {
   const now = pragueNow();
-  const secs = j.dep + dayDiff(now.day, j.day) * 86400 - now.sec;
+  const secs = d.rideDep + dayDiff(now.day, d.day) * 86400 - now.sec;
   if (secs > 0) return t('rel.in', { t: fmtMinutes(Math.ceil(secs / 60)) });
   if (secs > -60) return t('rel.now');
   return t('rel.ago', { t: fmtMinutes(Math.floor(-secs / 60)) });
@@ -758,7 +759,7 @@ function journeyHtml(j, i) {
   return `<li class="journey" data-i="${i}" data-key="${esc(j.key)}">
     <div class="j-top">
       <div class="j-main">
-        <div class="j-times">${hhmm(d.dep)} ${icon('arrow-right')} ${hhmm(d.arr)}</div>
+        <div class="j-times">${hhmm(d.rideDep)} ${icon('arrow-right')} ${hhmm(d.arr)}</div>
         <div class="j-rel"><span>${esc(dl ? `${dl} · ` : '')}${esc(relative(d))}</span>${firstDelay != null && firstDelay >= 1 ? delayTag(firstDelay, { live: false }) : ''}</div>
         <div class="j-dur">${t(d.transfers ? 'dur.total' : 'dur.ride', { t: fmtMinutes(d.durationMin) })}</div>
       </div>
@@ -868,7 +869,7 @@ function detailHtml(d) {
     return `<button type="button" class="badge-btn" data-act="leg" data-leg="${li}" aria-label="${esc(T('kind.line.aria', { kind: KIND_LABEL[tripStyle(t).kind] || T('mode.line'), line: t.line }))}">${depBadgeHtml(t)}</button>`;
   }).join(`<span class="sep">${icon('arrow-right')}</span>`);
   const parts = [`<section class="card det-sum">
-    <div class="j-times big">${hhmm(d.dep)} ${icon('arrow-right')} ${hhmm(d.arr)}</div>
+    <div class="j-times big">${hhmm(d.rideDep)} ${icon('arrow-right')} ${hhmm(d.arr)}</div>
     <div class="j-rel"><span>${esc(dl ? `${dl} · ` : '')}${esc(relative(d))}</span></div>
     <div class="j-dur">${T('summary', { dur: fmtMinutes(d.durationMin), stops: pluralStops(d.stopsCount), transfers: d.transfers ? pluralTransfers(d.transfers) : T('noTransfer') })}</div>
     <div class="j-lines">${badges}</div>

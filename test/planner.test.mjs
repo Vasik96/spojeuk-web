@@ -57,6 +57,21 @@ test('Divadlo → Třebízského (příklad z appky)', () => {
   assert.ok(d.some((j) => j.transfers === 0), 'v rámci města má být přímý spoj');
 });
 
+test('pěšky na první zastávku: zobrazený odjezd je odjezd spoje, ne začátek chůze', () => {
+  // jako Mírové nám. → 107 s pěšky na Hlavní nádraží, spoj tam v 13:48: karta má ukázat 13:48, ne 13:46
+  const tid = tt.trips.findIndex((t) => t && t.stops.length >= 3 && t.stops[0] !== t.stops[1]);
+  const t = tt.trips[tid];
+  const walk = { kind: 'walk', from: t.stops[1], to: t.stops[0], dep: t.dep[0] - 107, arr: t.dep[0] };
+  const ride = { kind: 'ride', tid, from: t.stops[0], to: t.stops[2], dep: t.dep[0], arr: t.arr[2],
+    stops: [0, 1, 2].map((i) => ({ stop: t.stops[i], arr: t.arr[i], dep: t.dep[i] })) };
+  const j = { day: DAY, dep: walk.dep, arr: ride.arr, legs: [walk, ride], transfers: 0, key: 'x' };
+  const d = describeJourney(tt, j);
+  assert.equal(d.rideDep, t.dep[0]);
+  assert.equal(d.dep, walk.dep, 'odchod pro řazení zůstává začátek chůze');
+  assert.equal(d.durationMin, Math.max(1, Math.round((ride.arr - t.dep[0]) / 60)), 'doba od odjezdu spoje, bez chůze');
+  assert.equal(d.boardWalkMin, 2);
+});
+
 /** Ověří, že spojení je skutečně proveditelné podle jízdního řádu. */
 function validate(j, day) {
   const rides = j.legs.filter((l) => l.kind === 'ride');

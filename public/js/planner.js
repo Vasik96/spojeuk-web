@@ -353,7 +353,10 @@ export function describeJourney(tt, j) {
   return {
     ...j,
     rides,
-    durationMin: Math.max(1, Math.round((j.arr - j.dep) / 60)),
+    // j.dep = odchod i s úvodní chůzí: jen řazení, prune a další/dřívější spojení. Vše zobrazované (čas, odpočet,
+    // doba) vychází z odjezdu spoje; úvodní chůzi ukazuje jen řádek "X min pěšky na …", stejně jako chůzi z GPS.
+    rideDep: rides[0].dep,
+    durationMin: Math.max(1, Math.round((j.arr - rides[0].dep) / 60)),
     lines: rides.map((r) => trip(r).line),
     destination: prettyName(trip(rides[rides.length - 1]).head),
     agency: first.agency,
