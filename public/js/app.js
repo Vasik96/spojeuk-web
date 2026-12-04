@@ -206,6 +206,12 @@ function initMap() {
     if (st) { openStop(st); return; }
     if (S.selected || S.stopSel) closeSheet();
   });
+  // posun / zoom mapy uživatelem (ne kamerou appky) = vůz už nesledovat: trasa i zvýraznění zůstanou, kamera stojí
+  S.map.map.on('movestart', (e) => {
+    if (!e.originalEvent) return;
+    if (activeLiveRoute) activeLiveRoute.follow = false;
+    S.followCam = false;
+  });
   // kurzor nad vozidlem / zastávkou: nejvýš jednou za snímek a ne během tažení / zoomu (dřív se při každém pohybu
   // myši procházela všechna vozidla a promítaly všechny zastávky v záběru, i když se mapa zrovna táhla)
   let hoverPt = null, hoverRaf = 0;
@@ -1272,7 +1278,7 @@ function legPoints(l) {
  * přijíždí (spoj nevyjel) => výřez s trasou i vozem; bez vozu celá trasa. Vše pod stavovou kartou nahoře.
  */
 const VEHICLE_ON_ROUTE_M = 350;
-function focusLive(d, routePts = []) {
+function focusLive(d, routePts = [], { camera = true } = {}) {
   // vůz spoje stejně jako v appce: spárovaný se spojem (i DPMÚL podle polohy), jinak nejbližší vůz linky před nástupem
   const live = S.live.vehicleForJourney?.(d)?.v;
   const liveUid = live && S.vehicles.some((x) => vehicleUid(x) === vehicleUid(live)) ? vehicleUid(live) : null;
@@ -1281,9 +1287,10 @@ function focusLive(d, routePts = []) {
   if (!liveUid) {
     // dřív tlačítko „nic neudělalo“: když vůz spoje teď nevidíme, aspoň to řekneme
     setTimeout(() => toast(t('veh.notSeen')), 250);
-    if (routePts.length >= 2) fitUnderBanner(routePts);
+    if (camera && routePts.length >= 2) fitUnderBanner(routePts);
     return;
   }
+  if (!camera) { focusUid(liveUid, { move: false }); return; }
   const p = S.vlayer.position(liveUid) || live;
   if (routePts.length >= 2 && distanceToRouteM(p.lat, p.lng, routePts) > VEHICLE_ON_ROUTE_M) {
     fitUnderBanner([...routePts, [p.lat, p.lng]]);
@@ -1297,7 +1304,7 @@ function refreshActiveLiveRoute() {
   const liveUid = live && S.vehicles.some((x) => vehicleUid(x) === vehicleUid(live)) ? vehicleUid(live) : null;
   const key = liveUid ? `${liveUid}|${live?.heading ?? 'none'}` : 'none';
   if (key !== activeLiveRoute.key) {
-    focusLive(activeLiveRoute.d, activeLiveRoute.routePts);
+    focusLive(activeLiveRoute.d, activeLiveRoute.routePts, { camera: activeLiveRoute.follow !== false });
   }
 }
 
@@ -1309,6 +1316,7 @@ function fitUnderBanner(points) {
 /** Zvýrazní vůz a přiblíží na něj (mobil: bliknutí, počítač: detail); move = false jen zvýrazní. */
 function focusUid(liveUid, { move = true } = {}) {
   {
+    S.followCam = true;
     setTimeout(() => {
       const mobile = matchMedia('(max-width: 640px)').matches;
       S.selected = mobile ? null : liveUid;
@@ -1321,7 +1329,7 @@ function focusUid(liveUid, { move = true } = {}) {
       }
       if (mobile) hideEl($('#sheet'), { y: 60 });
       else renderSheet();
-      const p = move && S.vlayer.position(liveUid);
+      const p = move && S.followCam && S.vlayer.position(liveUid);
       // vůz doprostřed viditelné části pod stavovou kartou (ne doprostřed celé mapy, kde by byl napůl schovaný)
       if (p) S.map.setView([p.lat, p.lng], Math.max(S.map.zoom, mobile ? 16 : 15), { animate: true, offset: [0, bannerBottom() / 2] });
     }, 60);
