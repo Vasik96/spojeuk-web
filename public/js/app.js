@@ -70,7 +70,7 @@ const S = {
   tt: null, planner: null, live: null, index: [], map: null,
   from: null, to: null, mode: null, when: 'now',   // mode: Set druhů dopravy, null = vše
   journeys: [], desc: new Map(), expanded: new Set(), query: null, loadingMore: false, noMoreEarlier: false,
-  loc: null, vehicles: [], vlayer: null, selected: null, flashUid: null,
+  loc: null, approxLoc: null, vehicles: [], vlayer: null, selected: null, flashUid: null,
   stopIdx: null, slayer: null, stopSel: null, stopTimer: 0,   // zastávky na mapě a otevřený panel odjezdů
   overlay: { lines: [], markers: [], dots: [] }, meMarker: null,
   arrive: false,             // zvolený čas je příjezd ("chci tam být do"), ne odjezd
@@ -377,7 +377,7 @@ function setupField(key) {
 
   const render = () => {
     const q = typed ? input.value : '';
-    items = suggest(S.index, q, { usage: store.usage(), loc: S.loc, limit: 8 });
+    items = suggest(S.index, q, { usage: store.usage(), loc: S.loc, approxLoc: S.approxLoc, limit: 8 });
     list.innerHTML = '';
     if (!items.length) {
       list.innerHTML = `<li class="hint" role="option" aria-disabled="true">${q ? t('suggest.none') : t('suggest.start')}</li>`;
@@ -475,6 +475,7 @@ async function useMyLocation() {
   try {
     formMessage(t('loc.finding'), 'info');
     const loc = await getLocation();
+    S.approxLoc = loc;   // i přibližná stačí na řazení návrhů zastávek
     if (loc.coarse) {
       // přibližná poloha (podle IP adresy) by vybrala úplně jinou zastávku, třeba Praha hl. n.
       return formMessage(t('loc.coarse', { acc: accText(loc.acc) }));
@@ -549,7 +550,7 @@ async function runSearch() {
   // nedokončený zápis: zkus první návrh
   for (const key of ['from', 'to']) {
     const v = $(`#${key}-input`).value.trim();
-    if (!S[key] && v) { const [first] = suggest(S.index, v, { usage: store.usage(), loc: S.loc, limit: 1 }); if (first) $(`[data-field="${key}"]`).setValue(first.place); }
+    if (!S[key] && v) { const [first] = suggest(S.index, v, { usage: store.usage(), loc: S.loc, approxLoc: S.approxLoc, limit: 1 }); if (first) $(`[data-field="${key}"]`).setValue(first.place); }
   }
   if (!S.from || !S.to) return formMessage(t('err.pick'));
   if (S.from === S.to) return formMessage(t('err.same'));
@@ -1736,6 +1737,7 @@ $('#fab-locate').addEventListener('click', async () => {
     if (!S.meMarker) { const el = document.createElement('div'); el.className = 'me'; S.meMarker = S.map.addMarker({ lat: loc.lat, lng: loc.lng, el, z: 1 }); }
     else S.meMarker.setLatLng(loc.lat, loc.lng);
     S.meMarker.el.classList.toggle('coarse', loc.coarse);
+    S.approxLoc = loc;
     if (loc.coarse) {
       // přibližná poloha z IP adresy: nepřibližovat na "střed Prahy", jen ukázat a upozornit
       toast(t('loc.coarseMap', { acc: accText(loc.acc) }));
@@ -1885,6 +1887,7 @@ async function autoLocate() {
     const p = await navigator.permissions?.query({ name: 'geolocation' });
     if (p?.state !== 'granted') return;
     const loc = await getLocation({ waitMs: 5000 });
+    S.approxLoc = loc;   // napovídání zastávek: řazení i podle přibližné polohy
     if (loc.coarse) return;
     S.loc = loc;
     refreshNearby({ relocate: true });

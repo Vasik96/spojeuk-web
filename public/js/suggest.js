@@ -1,15 +1,26 @@
-// Chytré napovídání zastávek. Řazení: 1. podle používání, 2. podle vzdálenosti od uživatele, 3. zbytek.
-import { foldText, distanceM, splitStopName } from './util.js';
+// Chytré napovídání zastávek, stejně jako v appce (StopPicker.getStopMatches). Řazení: 1. podle používání,
+// 2. podle vzdálenosti od uživatele (stačí přibližná poloha), mimo region nebo bez polohy od středu Ústí,
+// 3. začátek slova, 4. název.
+import { foldText, distanceM } from './util.js';
+
+/** Střed Ústí nad Labem: výchozí bod řazení bez polohy (jako UstiCenter v appce). */
+export const USTI_CENTER = { lat: 50.6606, lng: 14.0323 };
+
+/** Poloha v regionu (jako v appce); jinak se řadí od Ústí, ne třeba od Prahy podle IP adresy. */
+const inRegion = (l) => !!l && l.lat >= 50.35 && l.lat <= 50.95 && l.lng >= 13.55 && l.lng <= 14.60;
 
 /**
  * @param {{place:string,norm:string,words:string[],lat:number,lng:number,hasCoords:boolean}[]} index
  * @param {string} query
- * @param {{usage?:Record<string,number>, loc?:{lat:number,lng:number}|null, limit?:number}} opts
+ * [loc] = přesná poloha (vzdálenost se ukazuje u návrhu), [approxLoc] = i přibližná (jen pro řazení).
+ * @param {{usage?:Record<string,number>, loc?:{lat:number,lng:number}|null, approxLoc?:{lat:number,lng:number}|null, limit?:number}} opts
  */
-export function suggest(index, query, { usage = {}, loc = null, limit = 8 } = {}) {
+export function suggest(index, query, { usage = {}, loc = null, approxLoc = null, limit = 8 } = {}) {
   const q = foldText(query).trim();
   const words = q.split(/[\s,.\-/]+/).filter(Boolean);
   const dist = (p) => (loc && p.hasCoords ? distanceM(loc.lat, loc.lng, p.lat, p.lng) : Infinity);
+  const origin = inRegion(loc) ? loc : inRegion(approxLoc) ? approxLoc : USTI_CENTER;
+  const rankDist = (p) => (p.hasCoords ? distanceM(origin.lat, origin.lng, p.lat, p.lng) : Infinity);
 
   let pool;
   if (!words.length) {
@@ -21,20 +32,12 @@ export function suggest(index, query, { usage = {}, loc = null, limit = 8 } = {}
 
   pool = [];
   for (const p of index) {
-    // každé slovo dotazu musí být začátkem některého slova názvu (nebo podřetězcem, ale s nižší prioritou)
-    let prefixAll = true, subAll = true;
-    for (const w of words) {
-      if (!p.words.some((x) => x.startsWith(w))) prefixAll = false;
-      if (!p.norm.includes(w)) subAll = false;
-      if (!subAll) break;
-    }
-    if (!subAll) continue;
-    const { stop } = splitStopName(p.place);
-    const stopNorm = foldText(stop);
-    const exact = stopNorm === q ? 0 : stopNorm.startsWith(q) ? 1 : prefixAll ? 2 : 3;
-    pool.push({ p, exact, d: dist(p), u: usage[p.place] || 0 });
+    // každé slovo dotazu musí být v názvu (podřetězec), jako v appce
+    if (!words.every((w) => p.norm.includes(w))) continue;
+    const starts = p.words.some((x) => x.startsWith(words[0])) ? 0 : 1;
+    pool.push({ p, starts, r: rankDist(p), d: dist(p), u: usage[p.place] || 0 });
   }
-  pool.sort((a, b) => (b.u > 0) - (a.u > 0) || b.u - a.u || a.exact - b.exact || a.d - b.d || a.p.place.localeCompare(b.p.place, 'cs'));
+  pool.sort((a, b) => b.u - a.u || a.r - b.r || a.starts - b.starts || a.p.place.localeCompare(b.p.place, 'cs'));
   return pool.slice(0, limit).map(({ p, d, u }) => ({ place: p.place, dist: d, used: u }));
 }
 

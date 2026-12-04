@@ -21,6 +21,16 @@ test('napovídání: bez diakritiky, použití > vzdálenost', () => {
   assert.ok(near.dist < 2000, `nejbližší divadlo má být v Teplicích: ${near.place} ${near.dist}`);
 });
 
+test('napovídání: bez polohy (nebo s polohou mimo region) se řadí od Ústí, jako v appce', () => {
+  assert.ok(suggest(index, 'divadlo')[0].place.startsWith('Ústí nad Labem,Divadlo'));
+  const praha = { lat: 50.087, lng: 14.421 };   // přibližná poloha podle IP adresy
+  assert.ok(suggest(index, 'divadlo', { approxLoc: praha })[0].place.startsWith('Ústí nad Labem,Divadlo'));
+  // přibližná poloha v Teplicích stačí na řazení, vzdálenost se ale u návrhu neukazuje
+  const t = suggest(index, 'divadlo', { approxLoc: { lat: 50.64, lng: 13.83 } })[0];
+  assert.ok(t.place.startsWith('Teplice'), t.place);
+  assert.equal(t.dist, Infinity);
+});
+
 test('napovídání: prázdný dotaz = oblíbené, pak nejbližší', () => {
   const loc = { lat: 50.6607, lng: 14.0322 };
   const r = suggest(index, '', { usage: { 'Ústí nad Labem,Divadlo': 5 }, loc, limit: 5 });
