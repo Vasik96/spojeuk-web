@@ -556,7 +556,9 @@ async function runSearch() {
   if (S.from === S.to) return formMessage(t('err.same'));
 
   const btn = $('.go');
-  btn.disabled = true; btn.lastChild.textContent = t('searching');
+  // popisek přímo, ne lastChild: ripple.js do tlačítka po klepnutí přidává <span class="ripple-host">
+  const label = btn.querySelector('[data-i18n="search"]');
+  btn.disabled = true; label.textContent = t('searching');
   await tick();
   try {
     store.recordUsage(S.from); store.recordUsage(S.to); store.saveTrip(S.from, S.to);
@@ -579,7 +581,7 @@ async function runSearch() {
     console.error(e);
     formMessage(t('err.search'));
   } finally {
-    btn.disabled = false; btn.lastChild.textContent = t('search');
+    btn.disabled = false; label.textContent = t('search');
   }
 }
 
