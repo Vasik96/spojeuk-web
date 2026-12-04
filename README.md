@@ -24,6 +24,7 @@ Při prvním startu bez dat se jízdní řády a trasy stáhnou samy. Server kon
 | Logika spojení | `public/js/journey-logic.js` | aktuální jízda pro Mapu, ohrožený přestup, hledání podle příjezdu (stejná pravidla jako appka) |
 | Živá vozidla | `lib/hub.mjs`, `public/js/live.js` | server čte sloučená vozidla ze `spoje-feed` (`/api/vehicles`), klient je páruje se spoji |
 | Vozidla mimo oblast | `lib/trip-lookup.mjs` | `GET /api/vehicle-trip`: spoj, zastávky a tvar trasy z celostátního jízdního řádu (`data/timetable.sqlite` + tvary tras, stahuje `npm run data`), párování jako v appce |
+| Zastávky mimo kraj | `lib/stop-service.mjs` | `GET /api/stops`, `/api/stop-departures`: zastávky a odjezdy na mapě z celostátního jízdního řádu; `GET /api/stop-search` pro napovídání. Spojení odtud web nehledá (prohlížeč má jen jízdní řád kraje), napovídání u nich odkáže na Android appku |
 | Vozidla na mapě | `public/js/vehicle-layer.js` | canvas nad mapou: tečky / štítky, barvy podle druhu, prolínání, plynulý pohyb, filtr |
 | Mapa | `public/js/map.js` | vlastní engine (dlaždice, značky, čáry, pinch/drag), bez knihoven |
 | Server | `server.mjs` | statické soubory (brotli/gzip, CSP) + `GET /api/vehicles`, `GET /api/health` |
