@@ -1,5 +1,6 @@
 // Spoje UK: webová aplikace (vyhledávání spojení + živá mapa vozidel).
 import { CONFIG } from './config.js';
+import './ripple.js';
 import { loadTimetable } from './timetable.js';
 import { Planner, describeJourney } from './planner.js';
 import { suggest, nearestPlaces } from './suggest.js';
@@ -1602,18 +1603,12 @@ function drawStopSheet(name, deps) {
   showEl($('#sheet'));
 }
 
-// ťuknutí na odjezd: vlnka, panel sjede dolů, na mapě celá trasa spoje a jeho vůz
+// ťuknutí na odjezd: vlnka (ripple.js), panel sjede dolů, na mapě celá trasa spoje a jeho vůz
 $('#sheet-body').addEventListener('click', (e) => {
   const btn = e.target.closest('.dep-row');
   if (!btn || !S.stopSel) return;
   const d = S.stopDeps?.[+btn.dataset.i];
   if (!d) return;
-  const r = btn.getBoundingClientRect();
-  const wave = document.createElement('span');
-  wave.className = 'ripple';
-  const size = Math.max(r.width, r.height) * 2;
-  wave.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - r.left - size / 2}px;top:${e.clientY - r.top - size / 2}px`;
-  btn.append(wave);
   const remote = !!S.stopSel.remote;
   setTimeout(() => { closeSheet(); (remote ? showRemoteDeparture : showDeparture)(d); }, 170);
 });

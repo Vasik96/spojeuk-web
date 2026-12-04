@@ -308,8 +308,10 @@ class GlLine {
 
   _add(map, s, id) {
     map.addSource(id, { type: 'geojson', data: this._data() });
-    // trasy pod vozidly (vrstva 'veh-gl' z vehicle-layer.js), vozidla zůstanou navrch jako v appce
-    const before = map.getLayer('veh-gl') ? 'veh-gl' : undefined;
+    // trasy pod vozidly (vrstva 'veh-gl' z vehicle-layer.js), vozidla zůstanou navrch jako v appce;
+    // pěší trasa (tečky) nad trasou spoje jako v appce: čára spoje jde pod první už nakreslené tečky
+    const dots = s.dash ? null : [...this.view.lines].map((l) => `${l.id}-dots`).find((d) => map.getLayer(d));
+    const before = dots ?? (map.getLayer('veh-gl') ? 'veh-gl' : undefined);
     // trasa se plynule objeví: průhlednost začne na 0 a přechodem (paint transition) jde na cílovou hodnotu
     const fade = { duration: FADE_MS, delay: 0 };
     if (s.dash) { this._addDots(map, s, id, before, fade); return; }

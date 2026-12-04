@@ -300,9 +300,6 @@ dialog.closing[open]::backdrop { animation: fade-out .18s ease forwards; }
 .dep-head { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .dep-time { display: grid; justify-items: end; line-height: 1.15; flex: none; }
 .dep-time small { color: var(--brand-600); font-size: .8rem; }
-.dep-row .ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .14; transform: scale(0); animation: ripple .45s ease-out forwards; pointer-events: none; }
-@keyframes ripple { to { transform: scale(1); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .dep-row .ripple { display: none; } }
 
 /* ───────── hlavní obrazovka, podobrazovky, detail spojení (jako Android appka 5.9) ───────── */
 .top-actions { display: flex; gap: .5rem; }
@@ -415,3 +412,10 @@ dialog.closing[open]::backdrop { animation: fade-out .18s ease forwards; }
 .toast.snack[hidden] { display: none; }
 .toast.snack .link-btn { color: var(--brand-300); white-space: nowrap; }
 .lang-btn { font: 600 .78rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .04em; }
+
+/* ripple při stisku (js/ripple.js), jako v Android appce: roste od prstu, po puštění zmizí */
+.ripple-host { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: 0; }
+.ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .14; transform: scale(0); animation: ripple-grow .4s cubic-bezier(.2, 0, 0, 1) forwards; transition: opacity .3s ease-out; pointer-events: none; }
+.ripple.out { opacity: 0; }
+@keyframes ripple-grow { to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ripple-host { display: none; } }
