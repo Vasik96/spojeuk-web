@@ -217,7 +217,7 @@ export class LiveTracker {
     const tid = v.train ? tt.findTrainTripId(v.cis) : v.cis && v.cis !== '000000' && v.trip ? tt.findTripId(v.cis, v.trip) : null;
     if (!tid) {
       // vlak mimo oblast jízdního řádu webu: linka aspoň z tabulky čísel vlaků
-      const line = v.train && tt.trainLines?.[String(v.cis ?? '').trim().replace(/^0+/, '')];
+      const line = v.train && tt.trainLine(v.cis);
       if (line) v.line = line;
       return v;
     }

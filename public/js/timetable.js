@@ -1,6 +1,7 @@
 // Jízdní řád v paměti. Port Timetable.kt: zastávky, místa, spoje, kalendář, pěší přesuny.
 import { addDays, distanceM, foldText, normLine, pragueNow, weekday } from './util.js';
 import { t } from './i18n.js';
+import { trainNo, resolveTrainLine, isRawTrainLine } from './train-line.js';
 
 export const FOOT_MAX_M = 250;   // max. pěší přesun mezi zastávkami (Config.kt)
 export const WALK_MS = 1.1;      // rychlost chůze v m/s
@@ -28,7 +29,9 @@ export class Timetable {
     this.tripsByKey = new Map();    // "cis:num" → [tid]
     this.tripsByTrain = new Map();  // číslo vlaku → [tid]
     data.trips.forEach((t, i) => {
-      const [line, ai, cis, num, head, svc, wheel, isTrain, arr0, stops, deltas, t0, t1, shp] = t;
+      const [rawLine, ai, cis, num, head, svc, wheel, isTrain, arr0, stops, deltas, t0, t1, shp] = t;
+      // varianta vlaku bez linky ("R 300941 (NAD)") dostane linku původního čísla (R10 (NAD))
+      const line = isTrain ? resolveTrainLine(rawLine, num, (b) => this.trainLines[b]) : rawLine;
       const tid = i + 1;
       const n = stops.length;
       const arr = new Int32Array(n), dep = new Int32Array(n);
@@ -113,6 +116,18 @@ export class Timetable {
     if (!n) return null;
     const list = this.tripsByTrain.get(n);
     return list ? this._nearestInTime(list) : null;
+  }
+
+  /**
+   * Linka vlaku podle čísla (celá síť). Varianty (číslo + 100 000, 200 000…) bez vlastní linky dostanou linku
+   * původního vlaku: R 101322 → R14 jako vlak 1322 (train-line.js).
+   */
+  trainLine(trainNumber) {
+    const n = trainNo(trainNumber);
+    if (!n) return null;
+    const own = this.trainLines[n] || '';
+    const l = resolveTrainLine(own, n, (b) => this.trainLines[b]);
+    return l && !isRawTrainLine(l) ? l : own || null;
   }
 
   _nearestInTime(candidates, now = pragueNow()) {
