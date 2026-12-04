@@ -51,7 +51,8 @@ export class MapView {
     el.setAttribute('role', 'application');
     el.setAttribute('aria-label', 'Mapa vozidel');
     const host = document.createElement('div');
-    host.style.cssText = 'position:absolute;inset:0';
+    // z-index:0 = vlastní stacking context; z-index značek (5–8) pak nepřeleze tlačítka nad mapou
+    host.style.cssText = 'position:absolute;inset:0;z-index:0';
     el.append(host);
 
     const L = ml();
