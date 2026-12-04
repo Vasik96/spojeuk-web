@@ -1,36 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spreadLabels } from '../public/js/label-spread.js';
+import { stackLabels, STACK_ZOOM } from '../public/js/label-spread.js';
 
-const lab = (x, y) => ({ x, y, hw: 20, hh: 10 });
+// metry → světové souřadnice 0..1 kolem Ústí (50,66° s. š.)
+const W = 40_075_016 * Math.cos((50.66 * Math.PI) / 180);
+const at = (mx, my) => [0.54 + mx / W, 0.34 + my / W];
+const run = (pts) => stackLabels(pts.map((p) => p[0]), pts.map((p) => p[1]));
 
-test('osamocené i jen dotýkající se štítky zůstanou na místě', () => {
-  const { off, z } = spreadLabels([lab(0, 0), lab(100, 0), lab(0, 100), lab(30, 100)]);
-  assert.deepEqual([...off], [0, 0, 0, 0, 0, 0, 0, 0]);
-  assert.deepEqual([...z], [0, 0, 0, 0]);
+test('vozy daleko od sebe: žádný balíček', () => {
+  const { dy, z } = run([at(0, 0), at(200, 0), at(0, 200)]);
+  assert.deepEqual([...dy], [0, 0, 0]);
+  assert.deepEqual([...z], [0, 0, 0]);
 });
 
-test('vlaky na jednom místě: za sebou, jen o pár px, zadní horní', () => {
-  const boxes = [lab(50, 52), lab(50, 50), lab(51, 51)];
-  const { off, z } = spreadLabels(boxes);
-  const y = boxes.map((b, i) => b.y + off[i * 2 + 1]);
-  const x = boxes.map((b, i) => b.x + off[i * 2]);
-  assert.ok(Math.max(...y) - Math.min(...y) <= 15, 'balíček je nízký');
-  assert.equal(new Set(x).size, 1, 'pod sebou v jedné ose');
-  assert.deepEqual([...z], [2, 0, 1]);              // nejvýš původně = vzadu
-  assert.ok(y[1] < y[2] && y[2] < y[0]);
+test('vlaky ve stanici: za sebou, jen svisle o pár px, severní vzadu', () => {
+  const { dy, z } = run([at(0, 20), at(5, 0), at(10, 10)]);   // y roste k jihu
+  assert.deepEqual([...z], [2, 0, 1]);
+  assert.deepEqual([...dy], [5, -5, 0]);
 });
 
-test('hustá oddálená mapa se neřetězí do mřížky', () => {
-  // štítky každých 15 px: sousední se překrývají, ale nejsou na stejném místě
-  const boxes = [];
-  for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) boxes.push(lab(i * 15, j * 25));
-  const { off } = spreadLabels(boxes);
-  for (const v of off) assert.equal(v, 0);
+test('posun nezávisí na zoomu (počítá se v pevném měřítku)', () => {
+  assert.equal(STACK_ZOOM, 15);
+  const a = run([at(0, 0), at(3, 3)]), b = run([at(0, 0), at(3, 3)]);
+  assert.deepEqual([...a.dy], [...b.dy]);
 });
 
-test('hodně vozů na jednom bodě: balíček zůstane malý', () => {
-  const boxes = Array.from({ length: 12 }, () => lab(200, 200));
-  const { off } = spreadLabels(boxes);
-  for (let i = 0; i < 12; i++) assert.ok(Math.abs(off[i * 2 + 1]) <= 8 && off[i * 2] === 0);
+test('hodně vozů na jednom bodě: balíček zůstane malý; husté město se neslije', () => {
+  const one = run(Array.from({ length: 12 }, () => at(0, 0)));
+  for (const v of one.dy) assert.ok(Math.abs(v) <= 8);
+  const city = [];
+  for (let i = 0; i < 30; i++) for (let j = 0; j < 30; j++) city.push(at(i * 150, j * 150));
+  for (const v of run(city).dy) assert.equal(v, 0);
 });

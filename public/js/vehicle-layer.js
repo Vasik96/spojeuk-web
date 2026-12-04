@@ -1,6 +1,6 @@
 // Vozidla na mapě: vlastní WebGL vrstva uvnitř MapLibre (kreslí se v jednom snímku s mapou, na GPU).
 import { t } from './i18n.js';
-import { spreadLabels } from './label-spread.js';
+import { stackLabels } from './label-spread.js';
 //
 // Historie: DOM značky (~3 000 elementů) a pak canvas 2D (tisíce drawImage za snímek) zasekávaly zoom na mobilu,
 // vrstvy MapLibre (GeoJSON) zase při každé změně dat znovu rozvrhovaly všechny štítky, takže pohyb vozidel
@@ -640,32 +640,23 @@ export class VehicleLayer {
   }
 
   /**
-   * Vozy na stejném místě za sebou (label-spread.js): posun it.ox / it.oy v px obrazovky, it.sz pořadí v balíčku.
-   * Jen ve štítkovém režimu a podle zoomu / otočení, při kterém se počítalo (_render ho při změně přepočítá).
+   * Vozy na stejném místě za sebou (label-spread.js): svislý posun it.oy v px obrazovky, it.sz pořadí v balíčku.
+   * Jen ve štítkovém režimu; skupiny podle polohy vozů, takže se při zoomu nepřepočítávají.
    */
   _spread(list) {
-    const map = this.map, zoom = map.getZoom(), bearing = map.getBearing?.() || 0;
-    this._spreadAt = { zoom, bearing };
     const all = list.slice();
     for (const uid of [this.selected, this.flash]) {
       const it = uid && this.items.get(uid);
       if (it && !(this.filter && !this.filter.has(it.cat)) && !all.includes(it)) all.push(it);
     }
     for (const it of this.items.values()) it.ox = it.oy = it.sz = 0;
-    if (this.fade.dotMode || all.length < 2) return;
-    const ws = 512 * 2 ** zoom, b = (bearing * Math.PI) / 180, cb = Math.cos(b), sb = Math.sin(b);
-    const boxes = [], idx = [];
-    for (const it of all) {
-      const r = this.rects.get(it.key) || (it.prevKey && this.rects.get(it.prevKey));
-      if (!r) continue;   // ještě tečka: nerozestupuje se
-      // světové px otočené do os obrazovky (y dolů); posun se přičte k poloze na obrazovce
-      const wx = it.tx * ws, wy = it.ty * ws;
-      boxes.push({ x: wx * cb + wy * sb, y: -wx * sb + wy * cb, hw: r.hw, hh: r.hh });
-      idx.push(it);
-    }
-    const { off, z } = spreadLabels(boxes);
-    idx.forEach((it, i) => { it.ox = off[i * 2]; it.oy = off[i * 2 + 1]; it.sz = z[i]; });
+    this._spreadDot = this.fade.dotMode;
+    if (this.fade.dotMode || all.length < 2) return;   // tečky: žádný balíček
+    // skupiny podle skutečné polohy (nezávisle na zoomu): při zoomování se balíček nehýbe
+    const { dy, z } = stackLabels(all.map((it) => it.tx), all.map((it) => it.ty));
+    all.forEach((it, i) => { it.oy = dy[i]; it.sz = z[i]; });
   }
+
 
   _bindAttribs(gl, buf) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -700,13 +691,8 @@ export class VehicleLayer {
     const zoomOk = dotNow ? zoom >= DOT_ZOOM + DOT_HYST : zoom >= DOT_ZOOM;
     const countOk = (this._nVis || 0) <= (dotNow ? LABEL_MAX : LABEL_MAX * 1.2);
     this.fade.setDotMode(!(zoomOk && countOk));
-    // rozestoupení štítků platí pro zoom / otočení, při kterém se počítalo: při změně znovu (během pohybu nejvýš ~8× za s)
-    const sa = this._spreadAt, dotMode = this.fade.dotMode;
-    if (sa && (dotMode !== this._spreadDot || (!dotMode && (Math.abs(sa.zoom - zoom) > 0.01 || sa.bearing !== (map.getBearing?.() || 0)) &&
-        (!map.isMoving() || now - (this._spreadT || 0) > 120)))) {
-      this._spreadDot = dotMode; this._spreadT = now;
-      this._build(gl);
-    }
+    // balíčky vozů na jednom místě jen ve štítkovém režimu: při přepnutí z / do teček znovu (na zoomu jinak nezávisí)
+    if (this.fade.dotMode !== this._spreadDot) this._build(gl);
     this.fade.tick(now, this._visMissing > 0);
     const appear = this.visible ? this.fade.appear : 0;
     const dotA = this.fade.dotAlpha * appear, labA = this.fade.labelAlpha * appear;
