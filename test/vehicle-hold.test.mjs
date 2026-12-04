@@ -58,3 +58,16 @@ test('minuty do odjezdu nahoru jako v appce', () => {
   assert.equal(minutesUntil(at, at), 0);
   assert.equal(minutesUntil(at, at + 90), -1);
 });
+
+test('detail najde podržený i přejmenovaný vůz', () => {
+  const h = new VehicleHold(60_000);
+  const a = { uid: 'duk:1', source: 'duk', id: '1', line: 'R14', cis: '', trip: '', _tid: 7, lat: 50.7, lng: 14.2 };
+  const other = { uid: 'duk:2', source: 'duk', id: '2', line: '5', lat: 50.6, lng: 14.0 };
+  h.apply([a, other], 0);
+  h.apply([other], 10_000);                       // a vypadl: na mapě i v detailu zůstává
+  assert.equal(h.held('duk:1', 10_000), a);
+  assert.equal(h.held('duk:1', 80_000), null);    // po době podržení už ne
+  const b = { ...a, uid: 'train:101322', source: 'train', id: '' };
+  h.apply([b, other], 20_000);                    // týž vlak z jiného zdroje
+  assert.equal(h.renamedTo('duk:1'), 'train:101322');
+});

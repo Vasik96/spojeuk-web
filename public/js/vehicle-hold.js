@@ -23,7 +23,16 @@ function same(a, b) {
 }
 
 export class VehicleHold {
-  constructor(holdMs = HOLD_MS) { this.holdMs = holdMs; this.seen = new Map(); }
+  constructor(holdMs = HOLD_MS) { this.holdMs = holdMs; this.seen = new Map(); this.renamed = new Map(); }
+
+  /** Podržený vůz (na mapě je, v odpovědi teď chybí), nebo null. Pro detail vozu, ať neříká "už ho zdroj nedodává". */
+  held(uid, nowMs = Date.now()) {
+    const s = uid ? this.seen.get(uid) : null;
+    return s && nowMs - s.at <= this.holdMs ? s.v : null;
+  }
+
+  /** Nové uid vozu, který se přejmenoval (jiný zdroj, týž spoj), nebo null. */
+  renamedTo(uid) { return this.renamed.get(uid) ?? null; }
 
   /** list doplněný o vozy, které v něm teď chybí, ale byly vidět před méně než holdMs. */
   apply(list, nowMs) {
@@ -44,7 +53,10 @@ export class VehicleHold {
     if (!extra.length) return list;
     // přejmenovaný vůz nezdvojovat a starý uid zapomenout (jinak by se při dalším výpadku podržel starý i nový)
     const kept = extra.filter((h) => {
-      if (!list.some((v) => same(h, v))) return true;
+      const now = list.find((v) => same(h, v));
+      if (!now) return true;
+      if (this.renamed.size > 500) this.renamed.clear();
+      this.renamed.set(h.uid, now.uid);
       this.seen.delete(h.uid);
       return false;
     });

@@ -1473,8 +1473,21 @@ function sourceLabel(v) {
   return S.sourceNames?.[id] || id;
 }
 
+/**
+ * Vybraný vůz: z odpovědi serveru, jinak stejně jako na mapě podržený (na chvíli vypadl z dat), případně pod novým
+ * uid (týž spoj z jiného zdroje). Jinak by detail hlásil "už ho zdroj nedodává", i když je vůz na mapě.
+ */
+function selectedVehicle() {
+  const find = (uid) => S.vehicles.find((x) => vehicleUid(x) === uid);
+  let v = find(S.selected);
+  if (v) return v;
+  const to = vehicleHold.renamedTo(S.selected);
+  if (to && (v = find(to))) { S.selected = to; S.vlayer?.setSelected(to); return v; }
+  return vehicleHold.held(S.selected);
+}
+
 function renderSheet() {
-  const v = S.vehicles.find((x) => vehicleUid(x) === S.selected);
+  const v = selectedVehicle();
   const sheet = $('#sheet');
   if (!v) { showEl(sheet); $('#sheet-body').innerHTML = `<h3>${t('vehicle')}</h3><p>${t('vehicle.gone')}</p>`; return; }
   let d = S.live.detail(v);
@@ -1687,7 +1700,7 @@ async function showRemoteDeparture(dep) {
 function drawVehicleRoute(d) {
   clearOverlay();
   // barva podle vybraného vozu (tramvaj, metro, vlak, autobus), jinak podle spoje
-  const sel = S.vehicles.find((x) => vehicleUid(x) === S.selected);
+  const sel = selectedVehicle();
   const vs = sel ? STYLES[vehicleStyle(sel)] : null;
   const route = d.shape || d.route;
   const pl = S.map.addPolyline(route, { color: vs ? routeOf(vs) : routeColor(d.trip), width: 10, arrows: true });
