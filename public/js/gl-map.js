@@ -33,6 +33,26 @@ function arrowImage() {
   return g.getImageData(0, 0, s, s);
 }
 
+/**
+ * Plný kroužek pěší trasy (průměr [d] CSS px) v barvě [color]. Čárkovaná linka s kulatými konci dává v MapLibre
+ * ovály / čárky místo kroužků, proto se pěší trasa kreslí jako symboly s tímto obrázkem (jako Dot() na Google mapě).
+ */
+const DOT_RATIO = 2;
+const dotImageId = (color, d) => `walk-dot-${d}-${color}`;
+function dotImage(color, d) {
+  const s = Math.ceil((d + 2) * DOT_RATIO), c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d');
+  g.fillStyle = color;
+  g.beginPath(); g.arc(s / 2, s / 2, (d * DOT_RATIO) / 2, 0, Math.PI * 2); g.fill();
+  return g.getImageData(0, 0, s, s);
+}
+function ensureDotImage(map, color, d) {
+  const id = dotImageId(color, d);
+  if (!map.hasImage(id)) map.addImage(id, dotImage(color, d), { pixelRatio: DOT_RATIO });
+  return id;
+}
+
 export class MapView {
   /**
    * @param {HTMLElement} el
@@ -40,7 +60,7 @@ export class MapView {
    */
   constructor(el, opts) {
     this.el = el;
-    this.opts = { minZoom: 7, maxZoom: 18, center: [50.66, 14.04], zoom: 12, theme: 'light', ...opts };
+    this.opts = { minZoom: 7, maxZoom: 24, center: [50.66, 14.04], zoom: 12, theme: 'light', ...opts };
     this.theme = this.opts.theme;
     this.listeners = {};
     this.markers = new Set();
@@ -84,7 +104,11 @@ export class MapView {
 
     this.map.on('click', (e) => this._emit('click', e));
     this.map.on('style.load', () => { this._styleOk = true; this._reapply(); });
-    this.map.on('styleimagemissing', (e) => { if (e.id === 'route-arrow' && !this.map.hasImage('route-arrow')) this.map.addImage('route-arrow', arrowImage(), { pixelRatio: 2 }); });
+    this.map.on('styleimagemissing', (e) => {
+      if (e.id === 'route-arrow' && !this.map.hasImage('route-arrow')) this.map.addImage('route-arrow', arrowImage(), { pixelRatio: 2 });
+      const m = /^walk-dot-(\d+)-(.+)$/.exec(e.id);
+      if (m) ensureDotImage(this.map, m[2], +m[1]);
+    });
     this.map.on('data', (e) => { if (e.dataType === 'source' && e.tile) this._tilesOk++; });
     this.map.on('error', (e) => this._onError(e));
     this._frame = this._frame.bind(this);
@@ -288,7 +312,8 @@ class GlLine {
     const before = map.getLayer('veh-gl') ? 'veh-gl' : undefined;
     // trasa se plynule objeví: průhlednost začne na 0 a přechodem (paint transition) jde na cílovou hodnotu
     const fade = { duration: FADE_MS, delay: 0 };
-    if (s.casing && !s.dash) map.addLayer({ id: `${id}-casing`, type: 'line', source: id, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': s.casing, 'line-width': s.width + 4, 'line-opacity': 0, 'line-opacity-transition': fade } }, before);
+    if (s.dash) { this._addDots(map, s, id, before, fade); return; }
+    if (s.casing) map.addLayer({ id: `${id}-casing`, type: 'line', source: id, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': s.casing, 'line-width': s.width + 4, 'line-opacity': 0, 'line-opacity-transition': fade } }, before);
     map.addLayer({
       id: `${id}-line`, type: 'line', source: id, layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': s.color, 'line-width': s.width, 'line-opacity': 0, 'line-opacity-transition': fade, ...(s.dash ? { 'line-dasharray': [0.1, 2.2] } : {}) },
@@ -304,6 +329,22 @@ class GlLine {
     requestAnimationFrame(() => this._opacity(1));
   }
 
+  /** Pěší trasa: plné kroužky podél čáry, rozestup středů = 2 průměry (jako Google Dot() + Gap). */
+  _dotSize() { return this.style.width + 2; }
+
+  _addDots(map, s, id, before, fade) {
+    const d = this._dotSize();
+    map.addLayer({
+      id: `${id}-dots`, type: 'symbol', source: id,
+      layout: {
+        'symbol-placement': 'line', 'symbol-spacing': d * 2, 'icon-image': ensureDotImage(map, s.color, d),
+        'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-padding': 0,
+      },
+      paint: { 'icon-opacity': 0, 'icon-opacity-transition': fade },
+    }, before);
+    requestAnimationFrame(() => this._opacity(1));
+  }
+
   /** Průhlednost všech vrstev čáry (0 = schovaná, 1 = podle stylu); mění se plynule přechodem. */
   _opacity(k) {
     const map = this.view.map, id = this.id, s = this.style;
@@ -311,12 +352,17 @@ class GlLine {
       if (map.getLayer(`${id}-casing`)) map.setPaintProperty(`${id}-casing`, 'line-opacity', 0.85 * k);
       if (map.getLayer(`${id}-line`)) map.setPaintProperty(`${id}-line`, 'line-opacity', s.opacity * k);
       if (map.getLayer(`${id}-arrows`)) map.setPaintProperty(`${id}-arrows`, 'icon-opacity', k);
+      if (map.getLayer(`${id}-dots`)) map.setPaintProperty(`${id}-dots`, 'icon-opacity', s.opacity * k);
     } catch { /* mapa už je zrušená */ }
   }
 
   setColor(color) {
     this.style.color = color;
-    try { if (this.view.map.getLayer(`${this.id}-line`)) this.view.map.setPaintProperty(`${this.id}-line`, 'line-color', color); } catch { /* mapa se načítá */ }
+    try {
+      const map = this.view.map;
+      if (map.getLayer(`${this.id}-line`)) map.setPaintProperty(`${this.id}-line`, 'line-color', color);
+      if (map.getLayer(`${this.id}-dots`)) map.setLayoutProperty(`${this.id}-dots`, 'icon-image', ensureDotImage(map, color, this._dotSize()));
+    } catch { /* mapa se načítá */ }
   }
 
   setPoints(points) {
@@ -332,7 +378,7 @@ class GlLine {
     this._opacity(0);
     setTimeout(() => {
       try {
-        for (const l of ['arrows', 'line', 'casing']) if (map.getLayer(`${id}-${l}`)) map.removeLayer(`${id}-${l}`);
+        for (const l of ['arrows', 'dots', 'line', 'casing']) if (map.getLayer(`${id}-${l}`)) map.removeLayer(`${id}-${l}`);
         if (map.getSource(id)) map.removeSource(id);
       } catch { /* mapa už je zrušená */ }
     }, FADE_MS + 40);
