@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 import { distanceM, M_PER_DEG_LAT, M_PER_DEG_LNG, prettyName, pragueNow, addDays, dayDiff, foldText, normLine } from './util.js';
 import { t } from './i18n.js';
 import { learnLineKind } from './line-kinds.js';
+import { baseTrainNo } from './train-line.js';
 
 // párování vozidel bez čísla spoje (DPMÚL) podle polohy: port TripLocator.matchByPosition z Android appky
 const SCORE_LIMIT = 800;
@@ -201,11 +202,19 @@ export class LiveTracker {
     if (v._tid) return { tid: v._tid, exact: !!v._exact };
     const exact = v.train ? tt.findTrainTripId(v.cis) : tt.findTripId(v.cis, v.trip);
     if (exact) return { tid: exact, exact: true };
+    const variant = v.train ? this.variantTrip(v) : null;
+    if (variant) return { tid: variant, exact: false };
     // odhad podle polohy: stejné přiřazení jako na mapě (drží se), jinak by trasa po kliknutí mohla být jiná
     const byPos = !v.train ? this.matchByPosition(v, now) : null;
     if (byPos) return { tid: byPos, exact: false };
     const near = tt.nearestOnLine(v.line, v.lat, v.lng, now);
     return near ? { tid: near, exact: false } : null;
+  }
+
+  /** Varianta vlaku (R 101322), která v jízdním řádu není: spoj původního čísla (1322), když dnes jede. */
+  variantTrip(v) {
+    const base = baseTrainNo(v.cis);
+    return base ? this.tt.findTrainTripId(base) : null;
   }
 
   /**
@@ -239,7 +248,8 @@ export class LiveTracker {
       v._tid = null; v._exact = false;
       const exact = v.train ? tt.findTrainTripId(v.cis) : v.cis && v.cis !== '000000' && v.trip ? tt.findTripId(v.cis, v.trip) : null;
       if (exact) { v._tid = exact; v._exact = true; continue; }
-      if (v.train || v.lat < REGION.s || v.lat > REGION.n || v.lng < REGION.w || v.lng > REGION.e) continue;
+      if (v.train) { v._tid = this.variantTrip(v); continue; }
+      if (v.lat < REGION.s || v.lat > REGION.n || v.lng < REGION.w || v.lng > REGION.e) continue;
       const key = [v.line, v.lat.toFixed(3), v.lng.toFixed(3), Math.round(v.delay || 0), foldText(v.dest || ''), travelHeading(v) != null ? Math.round(travelHeading(v) / 15) : null].join('|');
       const c = this.matchCache.get(v.uid);
       if (c && c.key === key && nowMs - c.at < MATCH_TTL_MS) { v._tid = c.tid; continue; }
