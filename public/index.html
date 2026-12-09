@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Spoje UK – spojení, jízdní řády a MHD v Ústeckém kraji | živá mapa</title>
-  <meta name="description" content="Spoje Ústeckého kraje: vyhledávání spojení, jízdní řády a odjezdy autobusů, MHD, tramvají a vlaků (Doprava Ústeckého kraje, DÚK) v Ústí nad Labem, Teplicích, Děčíně, Mostě, Chomutově a dalších městech. Živá mapa vozidel se zpožděním, funguje i offline.">
+  <meta name="description" content="Spoje Ústeckého kraje: vyhledávání spojení, jízdní řády a odjezdy autobusů, MHD, tramvají a vlaků (Doprava Ústeckého kraje, DÚK) v Ústí nad Labem, Teplicích, Děčíně, Mostě, Litvínově a dalších městech. Živá mapa vozidel se zpožděním, funguje i offline.">
   <meta name="keywords" content="spoje uk, spojeuk, spoje ústeckého kraje, doprava ústeckého kraje, DÚK, jízdní řády ústecký kraj, spojení ústecký kraj, mhd ústí nad labem, doprava ústí, autobusy ústí nad labem, trolejbusy ústí, mhd teplice, mhd děčín, mhd most, mhd chomutov, mhd litoměřice, vlaky ústecký kraj, odjezdy ze zastávky, zpoždění autobusů, živá mapa autobusů, poloha autobusu, vyhledávač spojení">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://spojeuk.duckdns.org/">
@@ -58,7 +58,7 @@
     "@type": "AdministrativeArea",
     "name": "Ústecký kraj"
   },
-  "keywords": "spoje, spojení, jízdní řády, MHD, autobusy, vlaky, tramvaje, trolejbusy, odjezdy, zpoždění, Doprava Ústeckého kraje, DÚK, Ústecký kraj, Ústí nad Labem, Teplice, Děčín, Most, Chomutov, Litoměřice, Louny, Žatec",
+  "keywords": "spoje, spojení, jízdní řády, MHD, autobusy, vlaky, tramvaje, trolejbusy, odjezdy, zpoždění, Doprava Ústeckého kraje, DÚK, Ústecký kraj, Ústí nad Labem, Teplice, Děčín, Most, Litvínov",
   "sameAs": [
     "https://github.com/Vasik96/spojeuk",
     "https://github.com/Vasik96/spojeuk-web"
@@ -147,9 +147,10 @@
       <section class="trips" id="trips" aria-label="Oblíbená a nedávná spojení" data-i18n-attr="aria-label:trips.aria"></section>
 
       <footer class="legal">
-        <p data-i18n="seo.about">Spoje UK je vyhledávač spojení a jízdních řádů Dopravy Ústeckého kraje (DÚK): autobusy, MHD, tramvaje, trolejbusy a vlaky v Ústí nad Labem, Teplicích, Děčíně, Mostě, Chomutově, Litoměřicích, Lounech, Žatci a v celém Ústeckém kraji. Odjezdy ze zastávek, přestupy a živá mapa poloh vozidel se zpožděním.</p>
+        <p data-i18n="seo.about">Spoje UK je vyhledávač spojení a jízdních řádů Dopravy Ústeckého kraje (DÚK): autobusy, MHD, tramvaje, trolejbusy a vlaky v Ústí nad Labem, Teplicích, Děčíně, Mostě, Litvínově a v celém Ústeckém kraji. Odjezdy ze zastávek, přestupy a živá mapa poloh vozidel se zpožděním.</p>
         <p data-i18n="legal">Svobodný open-source projekt (licence MIT), není spojený s žádným dopravcem, organizátorem dopravy ani jinou organizací. Data mohou být neúplná nebo zpožděná, na kritické cesty se spoléhej na oficiální zdroje.</p>
-        <p><button type="button" class="link-btn" id="about-btn" data-i18n="aboutProject">O projektu</button> · <a href="https://github.com/Vasik96/spojeuk" rel="noopener">GitHub</a> · <span id="data-info"></span></p>
+        <p><button type="button" class="link-btn" id="about-btn" data-i18n="aboutProject">O projektu</button> · <button type="button" class="link-btn" id="github-btn">GitHub</button> · <a href="https://feed.spojeuk.duckdns.org/api" rel="noopener" data-i18n="devApi">API pro vývojáře</a> · <span id="data-info"></span></p>
+        <p id="visits" hidden></p>
       </footer>
     </div>
 
@@ -218,6 +219,32 @@
     </ul>
     <p class="fine" data-i18n="legal.short">Svobodný open-source projekt (licence MIT), není spojený s žádným dopravcem, organizátorem dopravy ani jinou organizací. Na kritické cesty se spoléhej na oficiální zdroje.</p>
     <button class="btn btn-primary" value="ok" autofocus data-i18n="welcome.start">Začít</button>
+  </form>
+</dialog>
+
+<dialog class="mini-dlg" id="github-dlg" aria-labelledby="github-title">
+  <form method="dialog">
+    <h2 id="github-title" data-i18n="gh.title">Zdrojový kód na GitHubu</h2>
+    <ul class="choose-list">
+      <li><a href="https://github.com/Vasik96/spojeuk" rel="noopener" target="_blank"><span class="kind-ico gh-ico"><svg class="icon"><use href="/assets/icons.svg#android"/></svg></span><span class="kind-txt"><strong data-i18n="gh.app">Aplikace pro Android</strong><small>Vasik96/spojeuk</small></span></a></li>
+      <li><a href="https://github.com/Vasik96/spojeuk-web" rel="noopener" target="_blank"><span class="kind-ico gh-ico"><svg class="icon"><use href="/assets/icons.svg#globe"/></svg></span><span class="kind-txt"><strong data-i18n="gh.web">Web</strong><small>Vasik96/spojeuk-web</small></span></a></li>
+      <li><a href="https://github.com/Vasik96/spojeuk-server" rel="noopener" target="_blank"><span class="kind-ico gh-ico"><svg class="icon"><use href="/assets/icons.svg#live"/></svg></span><span class="kind-txt"><strong data-i18n="gh.server">Server živých poloh</strong><small>Vasik96/spojeuk-server</small></span></a></li>
+      <li><a href="https://github.com/Vasik96/spojeuk-data" rel="noopener" target="_blank"><span class="kind-ico gh-ico"><svg class="icon"><use href="/assets/icons.svg#layers"/></svg></span><span class="kind-txt"><strong data-i18n="gh.data">Data jízdních řádů</strong><small>Vasik96/spojeuk-data</small></span></a></li>
+    </ul>
+    <div class="dlg-actions"><button class="btn btn-primary" value="ok" data-i18n="close">Zavřít</button></div>
+  </form>
+</dialog>
+
+<dialog class="mini-dlg about-dlg" id="about-dlg" aria-labelledby="about-title">
+  <form method="dialog">
+    <h2 id="about-title" data-i18n="aboutProject">O projektu</h2>
+    <p data-i18n="about.what">Spoje UK spojuje jízdní řády a živé polohy vozidel z veřejně dostupných zdrojů do jednoho webu a aplikace pro Android. Spojení se vyhledávají přímo ve tvém zařízení, takže hledání funguje i bez připojení.</p>
+    <h3 data-i18n="about.sources">Odkud jsou data</h3>
+    <p data-i18n="about.sourcesText">Jízdní řády z otevřených dat GTFS (sestavují se automaticky v repozitáři spojeuk-data). Živé polohy od DÚK, DPMÚL, DPMD, PID, IDOL a Správy železnic, sloučené na vlastním serveru.</p>
+    <h3 data-i18n="about.privacy">Soukromí</h3>
+    <p data-i18n="about.privacyText">Web nepoužívá cookies ani sledovací nástroje. Oblíbená a nedávná spojení zůstávají jen ve tvém prohlížeči. Počet dnešních návštěvníků se počítá anonymně: z IP adresy se v paměti serveru spočítá jednosměrný otisk s klíčem, který se každý den mění. Adresa se nikam neukládá a otisky se o půlnoci zahodí.</p>
+    <p class="fine" data-i18n="legal">Svobodný open-source projekt (licence MIT), není spojený s žádným dopravcem, organizátorem dopravy ani jinou organizací. Data mohou být neúplná nebo zpožděná, na kritické cesty se spoléhej na oficiální zdroje.</p>
+    <div class="dlg-actions"><button class="btn btn-primary" value="ok" data-i18n="close">Zavřít</button></div>
   </form>
 </dialog>
 

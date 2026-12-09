@@ -13,6 +13,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Hub, SERVER_BASE } from './lib/hub.mjs';
 import { mockSnapshot } from './lib/mock.mjs';
@@ -259,6 +260,21 @@ function corsHeaders(req, pathname) {
   return ALLOWED_ORIGINS.includes(origin) ? { 'access-control-allow-origin': origin, vary: 'Origin' } : null;
 }
 
+// ───────────── počet dnešních návštěvníků (bez souhlasu: nic se neukládá ani nepropojuje) ─────────────
+// Z IP adresy (IPv6 po /64) se v paměti spočítá HMAC s náhodným klíčem, který vznikne každý den znovu a nikde se
+// neukládá; drží se jen sada otisků na dnešní den (pražský čas). Adresa se nezapisuje do logu ani na disk, starý klíč
+// i otisky se o půlnoci zahodí, takže dnešní otisk nejde spojit s jiným dnem ani zpětně převést na adresu.
+const visits = { day: '', key: null, seen: new Set() };
+const VISITS_MAX = 500_000;
+function countVisit(req) {
+  const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
+  if (day !== visits.day) { visits.day = day; visits.key = crypto.randomBytes(32); visits.seen = new Set(); }
+  if (visits.seen.size < VISITS_MAX) {
+    visits.seen.add(crypto.createHmac('sha256', visits.key).update(ipKey(clientIp(req, TRUST_PROXY))).digest('base64url').slice(0, 22));
+  }
+  return visits.seen.size;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const cors = corsHeaders(req, (req.url || '').split('?')[0]);
@@ -297,6 +313,9 @@ const server = http.createServer(async (req, res) => {
       // zastávky se mění jen s jízdním řádem, odjezdy s časem (minuta)
       const cache = url.pathname === '/api/stop-departures' ? 'public, max-age=30' : 'public, max-age=600';
       return send(req, res, r.status, r.body, { ...JSON_HDR, 'cache-control': r.status === 200 ? cache : 'no-store' });
+    }
+    if (url.pathname === '/api/visits') {
+      return send(req, res, 200, JSON.stringify({ today: countVisit(req) }), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     }
     if (url.pathname === '/api/map-config') {
       return send(req, res, 200, JSON.stringify(mapConfig()), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' });

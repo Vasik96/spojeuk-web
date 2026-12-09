@@ -1877,8 +1877,22 @@ function setupWelcome() {
   const dlg = $('#welcome');
   if (!dlg || typeof dlg.showModal !== 'function') return;
   dlg.addEventListener('close', () => store.setWelcomed());
-  $('#about-btn')?.addEventListener('click', () => showDialog(dlg));
+  $('#about-btn')?.addEventListener('click', () => showDialog($('#about-dlg')));
+  $('#github-btn')?.addEventListener('click', () => showDialog($('#github-dlg')));
   if (!store.welcomed()) showDialog(dlg);
+}
+
+// ───────────── počet dnešních návštěvníků (anonymně na serveru, viz O projektu) ─────────────
+async function showVisits() {
+  try {
+    const res = await fetch(`${CONFIG.API_BASE}/api/visits`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const { today } = await res.json();
+    if (!(today > 0)) return;
+    const el = $('#visits');
+    el.textContent = t('visits', { n: today.toLocaleString(LOCALE) });
+    el.hidden = false;
+  } catch { /* offline: bez počtu */ }
 }
 
 // ───────────── start ─────────────
@@ -1888,6 +1902,7 @@ async function boot() {
   setupLang();
   applyTheme();
   setupWelcome();
+  showVisits();
   initMap();
   if (location.hash === '#map') setTab('map');
   try {
