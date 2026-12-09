@@ -155,9 +155,9 @@ function drawLabel(line, styleKey, phase, late, dpr, alpha = 1, target = null, t
   const ring = hl ? 0 : LABEL_RING;
   // místo pro mašli nad štítkem; stejně tak dole, aby štítek zůstal na středu bitmapy (tj. na poloze vozu)
   const xt = xmas ? 10 : 0;
-  const w = D + 2 * ring, h = D + 2 * ring + 2 * xt;
+  const w0 = D + 2 * ring, w = evenPx(w0, dpr), h = evenPx(w0 + 2 * xt, dpr);   // sudé pixely: střed kruhu = střed bitmapy
   let c;
-  if (target) { c = target; c.width = Math.max(1, Math.ceil(w * dpr)); c.height = Math.max(1, Math.ceil(h * dpr)); }   // změna rozměru = čisté plátno
+  if (target) { c = target; c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr)); }   // změna rozměru = čisté plátno
   else c = canvas(w * dpr, h * dpr);
   const g = c.getContext('2d');
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -166,7 +166,7 @@ function drawLabel(line, styleKey, phase, late, dpr, alpha = 1, target = null, t
   const cx = w / 2, cy = h / 2;
   if (ring) {
     g.fillStyle = labelRingColor(late, terminus);
-    g.beginPath(); g.arc(cx, cy, w / 2, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(cx, cy, w0 / 2, 0, Math.PI * 2); g.fill();
   }
   const stroke = hl ? 2.5 : 0;
   g.fillStyle = hl ? HL.bg[phase - 1] : st.color;
@@ -195,12 +195,15 @@ const NUB_BASE = 35 * Math.PI / 180, NUB_TIP = 33 * Math.PI / 180;
  * ve směru tečny ke kruhu a plynulou křivkou přechází do rovné hrany ke špičce – bez zlomu, nesahá do stran.
  * Souřadnice v CSS px v bitmapě se špičkou nahoře; dist = střed bitmapy od středu štítku.
  */
-function nubGeom(r, big = false) {
+/** Rozměr v CSS px zaokrouhlený nahoru na sudý počet pixelů zařízení (atlas kreslí od středu po celých pixelech). */
+const evenPx = (v, dpr) => { const n = Math.ceil(v * dpr - 1e-6); return (n + (n & 1)) / dpr; };
+
+function nubGeom(r, big = false, dpr = 1) {
   const reach = big ? NUB_REACH_BIG : NUB_REACH, u = reach / 8.26, tipPad = 0.6;
   const t = r + reach;
   const sa = Math.sin(NUB_BASE), ca = Math.cos(NUB_BASE), sb = Math.sin(NUB_TIP), cb = Math.cos(NUB_TIP);
-  const w = 2 * r * sa + 2, cx = w / 2, cy = tipPad + t;
-  const h = cy - 0.9 * r * ca;
+  const w = evenPx(2 * r * sa + 2, dpr), cx = w / 2, cy = tipPad + t;
+  const h = evenPx(cy - 0.9 * r * ca, dpr);
   const p0 = [r * sa, r * ca];
   const e = [sb * 1.6 * u, t - cb * 1.6 * u];
   const p1 = [p0[0] - ca * 3.5 * u, p0[1] + sa * 3.5 * u];
@@ -208,14 +211,14 @@ function nubGeom(r, big = false) {
   return { w, h, cx, cy, t, p0, p1, p2, e, dist: cy - h / 2 };
 }
 /** Vzdálenost středu šipky od středu štítku s vnějším poloměrem [r]. */
-export const nubDist = (r, big = false) => nubGeom(r, big).dist;
+export const nubDist = (r, big = false, dpr = 1) => nubGeom(r, big, dpr).dist;
 
 /** Šipka směru v barvě obrysu štítku, špičkou nahoru (mapa ji otočí podle směru jízdy a přilepí na obvod štítku). */
 function drawNub(color, r, big, dpr, alpha = 1, target = null) {
-  const G = nubGeom(r, big);
+  const G = nubGeom(r, big, dpr);
   const { w, h, cx, cy, t, p0, p1, p2, e } = G;
   let c;
-  if (target) { c = target; c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr); }
+  if (target) { c = target; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
   else c = canvas(w * dpr, h * dpr);
   const g = c.getContext('2d');
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -724,7 +727,7 @@ export class VehicleLayer {
       }
     };
     const DOT_UV = [-1, -1, -1, -1];
-    const nd = nubDist(LABEL_R);
+    const nd = nubDist(LABEL_R, false, this._adpr);
     let nn = 0;
     list.forEach((it, i) => {
       const col = rgba(it.color, it.stale ? 0.65 : 1);
@@ -904,6 +907,8 @@ export class VehicleLayer {
     let b = this.selBmp.get(k);
     if (!b) { b = drawLabel(it.line, it.style, phase, it.late, dpr, 1, null, it.term); this.selBmp.set(k, b); }
     g.globalAlpha = Math.max(this.fade.appear, 0.01);
+    // štítek po celých pixelech; šipka na jeho skutečný střed
+    const lx = Math.round(p.x - b.w / 2), ly = Math.round(p.y - b.h / 2), ccx = lx + b.w / 2, ccy = ly + b.h / 2;
     // šipka směru pod štítek, na obvod kruhu (vybraný: i s modrým kroužkem)
     if (it.dir != null && this.fade.labelAlpha > 0.5) {
       // zvýraznění bliká bez obrysu: šipka v jeho barvě, vybraný štítek obrys má
@@ -915,12 +920,12 @@ export class VehicleLayer {
       const ang = it.dir - (this.map.getBearing() * Math.PI) / 180;
       const d = nb.dist;
       g.save();
-      g.translate(p.x + Math.sin(ang) * d, p.y - Math.cos(ang) * d);
+      g.translate(ccx + Math.sin(ang) * d, ccy - Math.cos(ang) * d);
       g.rotate(ang);
       g.drawImage(nb.img, -nb.w / 2, -nb.h / 2, nb.w, nb.h);
       g.restore();
     }
-    g.drawImage(b.img, Math.round(p.x - b.w / 2), Math.round(p.y - b.h / 2), b.w, b.h);
+    g.drawImage(b.img, lx, ly, b.w, b.h);
     g.globalAlpha = 1;
     this._hl = { x: p.x, y: p.y, hw: b.w / 2, hh: b.h / 2, v: it.v };
   }
