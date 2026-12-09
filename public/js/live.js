@@ -70,6 +70,41 @@ function isDayShift(v, t0, t1, now) {
   return t0 >= 0 && rel < t0 - 3600 && rel + 86400 <= t1 + 3600;
 }
 
+/**
+ * Směr trasy v místě vozu (azimut úseku nejblíž poloze), null = vůz není u trasy. Trasa, která jde po stejné ulici
+ * tam i zpět (smyčka, konečná), má poblíž víc úseků: se známým směrem jízdy [hd] se vybere ten, který mu odpovídá.
+ * @param {number[][]} pts body trasy [lat, lng] ve směru jízdy spoje
+ */
+export function routeBearingAt(pts, lat, lng, hd = null, maxOff = 120) {
+  if (!pts || pts.length < 2) return null;
+  const cosLat = Math.cos((lat * Math.PI) / 180);
+  const segs = [];
+  let bestD = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = (pts[i][1] - lng) * M_PER_DEG_LNG * cosLat, ay = (pts[i][0] - lat) * M_PER_DEG_LAT;
+    const dx = (pts[i + 1][1] - lng) * M_PER_DEG_LNG * cosLat - ax, dy = (pts[i + 1][0] - lat) * M_PER_DEG_LAT - ay;
+    const len2 = dx * dx + dy * dy;
+    if (len2 < 1) continue;   // body na sobě (pod metr): směr nemá smysl
+    const t = Math.max(0, Math.min(1, (-ax * dx - ay * dy) / len2));
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d > maxOff) continue;
+    segs.push({ d, i });
+    if (d < bestD) bestD = d;
+  }
+  if (!segs.length) return null;
+  const brg = (i) => bearing(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+  if (hd == null) return brg(segs.find((x) => x.d === bestD).i);
+  // ze stejně blízkých úseků (do 25 m od nejbližšího) ten ve směru jízdy; trasa proti skutečnému pohybu (špatně
+  // přiřazený spoj) se nebere, jako DIR_MISMATCH_DOT v appce (~100°)
+  let best = null, bestA = Infinity;
+  for (const x of segs) {
+    if (x.d > bestD + 25) continue;
+    const b = brg(x.i), a = angleDiff(b, hd);
+    if (a < bestA) { bestA = a; best = b; }
+  }
+  return bestA <= 100 ? best : null;
+}
+
 export async function fetchVehicles() {
   const res = await fetch(`${CONFIG.API_BASE}/api/vehicles`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -110,6 +145,29 @@ export class LiveTracker {
     this.matchCache = new Map();   // uid → { at, line, tid } (párování podle polohy je dražší, drží se chvíli)
     this.motion = new Map();       // uid → { pts, heading, trail, seen }: historie poloh pro směr jízdy
     this.sticky = new Map();       // uid → { tid, line, at }: spoj přiřazený podle polohy se drží (jinak by se odhad mohl při každém dotazu změnit)
+    this.shapes = null;            // ShapeStore (app.js): přesné tvary tras pro směr šipky
+  }
+
+  /**
+   * Směr šipky na mapě (jako VehicleMotion.updateDir v appce): tečna přesného tvaru trasy spoje v místě vozu, funguje
+   * hned, i když vůz stojí a zdroj azimut nedává (DPMÚL); jinak azimut ze zdroje / z pohybu; jinak spojnice zastávek
+   * spoje. Tvar se načítá na pozadí, do té doby (a u spojů bez tvaru) se bere zbytek.
+   */
+  directionOf(v) {
+    const hd = travelHeading(v);
+    const t = v._tid ? this.tt.trips[v._tid] : null;
+    if (t && v.state !== 255) {
+      if (t.shp && this.shapes) {
+        const c = this.shapes._cache;
+        if (c.has(t.shp)) {
+          const b = routeBearingAt(c.get(t.shp), v.lat, v.lng, hd);
+          if (b != null) return b;
+        } else this.shapes.points(t.shp).catch(() => {});   // načte se do příští dávky poloh
+      }
+      if (hd != null) return hd;
+      return routeBearingAt(this.poly(v._tid).pts, v.lat, v.lng, null, 300);
+    }
+    return hd;
   }
 
   lineIndex() {
@@ -304,6 +362,7 @@ export class LiveTracker {
     applyLineKindBatch(kindsBatch);
     // vůz stojící v točně (žlutý obrys na mapě); čas se posouvá, takže se počítá s každou dávkou
     for (const v of vehicles) {
+      v.dirHeading = this.directionOf(v);
       const l = v._tid && v.state !== 255 ? this.layover(v, v._tid, now) : null;
       v.atTerminus = !!l && (l.kind === 'start' || l.kind === 'end');
     }

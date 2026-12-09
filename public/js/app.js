@@ -1902,6 +1902,7 @@ async function boot() {
   S.shapes = new ShapeStore(`${CONFIG.SHAPES_URL}?v=${encodeURIComponent(S.tt.meta?.built || '')}`);
   S.planner = new Planner(S.tt);
   S.live = new LiveTracker(S.tt);
+  S.live.shapes = S.shapes;
   S.index = S.tt.placeIndex();
   // Zastávky na mapě (nástupiště podle míst a směru jízdy, jako v appce). Stavba indexu je nejdražší krok startu
   // (~0,1 s na počítači, na telefonu několikrát víc) a dřív blokovala zpracování stylu mapy: postaví se až po

@@ -36,3 +36,17 @@ test('po příjezdu na konečnou: dojel; na trase nic', () => {
 test('stará poloha se nepočítá', () => {
   assert.equal(detectLayover({ lat: 50.66, lng: 14.03, delay: 0, ageSec: 400 }, first, last, false, now, nowMs), null);
 });
+
+const { routeBearingAt } = await import('../public/js/live.js');
+
+test('směr šipky z trasy: úsek u vozu, u trasy tam a zpět podle směru jízdy, daleko od trasy nic', () => {
+  const north = [[50.0, 14.0], [50.01, 14.0]];
+  assert.ok(Math.abs(routeBearingAt(north, 50.005, 14.0001) - 0) < 1);
+  // smyčka po stejné ulici: tam na sever, zpět na jih
+  const loop = [[50.0, 14.0], [50.01, 14.0], [50.01, 14.00005], [50.0, 14.00005]];
+  assert.ok(Math.abs(routeBearingAt(loop, 50.005, 14.00002, 175) - 180) < 1);
+  assert.ok(Math.abs(routeBearingAt(loop, 50.005, 14.00002, 10) - 0) < 1);
+  // trasa proti skutečnému pohybu (špatně přiřazený spoj) se nebere
+  assert.equal(routeBearingAt(north, 50.005, 14.0, 180), null);
+  assert.equal(routeBearingAt(north, 50.005, 14.01, null), null);
+});
