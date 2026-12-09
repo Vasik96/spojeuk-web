@@ -2,22 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
-const { STYLES, lateMinutes, vehicleMode, vehicleStyle, baseStyle, vehicleCategory } = await import('../public/js/vehicle-layer.js');
+const { STYLES, lateMinutes, vehicleMode, vehicleStyle, baseStyle, vehicleCategory, mapLabelText } = await import('../public/js/vehicle-layer.js');
 delete globalThis.document;
 
-test('trolejbus používá tyrkysovou barvu a při zpoždění autobusovou červenou s tyrkysovou trasou', () => {
+test('zpoždění ukazuje obrys, výplň zůstává v barvě druhu (i u autobusu a trolejbusu)', () => {
   const onTime = { mode: 'trolleybus', delay: 0 };
   const late = { mode: 'trolleybus', delay: 4 };
 
   assert.equal(vehicleStyle(onTime), 'TROLLEYBUS');
   assert.equal(STYLES[vehicleStyle(onTime)].color, '#009688');
-  assert.equal(vehicleStyle(late), 'TROLLEYBUS_LATE');
-  assert.deepEqual(STYLES[vehicleStyle(late)], {
-    color: STYLES.BUS_LATE.color,
-    route: '#00695C',
-    routeDark: '#4DB6AC',
-  });
-  assert.equal(lateMinutes(late), 0);
+  assert.equal(vehicleStyle(late), 'TROLLEYBUS');
+  assert.equal(lateMinutes(late), 4);
+  assert.equal(vehicleStyle({ mode: 'bus', delay: 10 }), 'BUS');
+  assert.equal(lateMinutes({ mode: 'bus', delay: 10 }), 10);
+  assert.equal(lateMinutes({ mode: 'tram', delay: 3 }), 0);
+});
+
+test('štítek vlaku: jen osobní vlak zkráceně "Os", ostatní celé označení', () => {
+  assert.equal(mapLabelText({ train: true, line: 'Os 6805' }), 'Os');
+  assert.equal(mapLabelText({ train: true, line: 'LE 1234' }), 'LE 1234');
+  assert.equal(mapLabelText({ train: true, line: 'R 1322' }), 'R 1322');
+  assert.equal(mapLabelText({ train: true, line: 'U5' }), 'U5');
+  assert.equal(mapLabelText({ train: false, line: 'Os 1' }), 'Os 1');
 });
 
 test('trolejbusy se rozpoznávají jen podle mode z API', () => {

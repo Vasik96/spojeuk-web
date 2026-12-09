@@ -34,6 +34,42 @@ const usableHeading = (h) => Number.isFinite(h) && h !== 0;
  */
 export const travelHeading = (v) => (v.source !== 'dpmul' && usableHeading(v.heading) ? v.heading : usableHeading(v.moveHeading) ? v.moveHeading : null);
 
+// stání v točně (port Layover.kt z appky)
+const LAYOVER_RADIUS_M = 300;          // točny a nádraží bývají rozlehlé
+const LAYOVER_DEPART_GRACE_S = 60;     // po plánovaném odjezdu se ještě chvíli ukazuje „vyjíždí“
+const LAYOVER_MAX_LEAD_S = 30 * 60;    // „spoj ještě nevyjel“ nejvýš tak dlouho před odjezdem, když vůz na výchozí není
+
+/**
+ * Stojí vůz v točně? Podle jízdního řádu (spoj ještě nezačal / už skončil) a vzdálenosti od výchozí / konečné zastávky.
+ * Na výchozí zastávce se nevěří zápornému zpoždění (vůz ze zastávky dřív neodjede) a kladné se k odjezdu přičte.
+ * first / last = { t (s od půlnoci dne spoje), lat, lng, name }; dayShift = spoj ze včerejška (časy za 86400).
+ * @returns {{ kind: 'start'|'before'|'end', stop: string|null, departAt: number|null } | null} departAt = epoch ms
+ */
+export function detectLayover(v, first, last, dayShift, now = pragueNow(), nowMs = Date.now()) {
+  if (!first || first.t < 0 || (v.ageSec || 0) > 180) return null;
+  const nowSec = now.sec + (dayShift ? 86400 : 0);
+  const delay = v.delay || 0;
+  const departSec = first.t + Math.max(0, delay) * 60;
+  const near = (p) => (p.lat || p.lng) && distanceM(v.lat, v.lng, p.lat, p.lng) <= LAYOVER_RADIUS_M;
+  // ještě nevyjel (+ krátká rezerva: zdroj odjezd hlásí s pár desítkami sekund zpoždění)
+  if (nowSec < departSec + LAYOVER_DEPART_GRACE_S) {
+    const departAt = nowMs + (departSec - nowSec) * 1000;
+    if (near(first)) return { kind: 'start', stop: first.name || null, departAt };
+    // daleko před odjezdem a mimo zastávku: spíš špatně přiřazený spoj než přejezd, nic netvrdit
+    if (departSec - nowSec <= LAYOVER_MAX_LEAD_S) return { kind: 'before', stop: first.name || null, departAt };
+    return null;
+  }
+  const plannedNow = nowSec - delay * 60;
+  if (last && last.t >= 0 && plannedNow >= last.t && near(last)) return { kind: 'end', stop: last.name || null, departAt: null };
+  return null;
+}
+
+/** Je spoj ze včerejška (vůz jede po půlnoci spoj, který začal včera)? Plánovaný čas „teď“ vs. rozsah spoje. */
+function isDayShift(v, t0, t1, now) {
+  const rel = now.sec - (v.delay || 0) * 60;
+  return t0 >= 0 && rel < t0 - 3600 && rel + 86400 <= t1 + 3600;
+}
+
 export async function fetchVehicles() {
   const res = await fetch(`${CONFIG.API_BASE}/api/vehicles`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -263,6 +299,11 @@ export class LiveTracker {
       const trip = tt.trips[v._tid];
       if (trip && (v._exact || normLine(v.line) === normLine(trip.line))) learnLineKind(trip.agency, trip.line, v.mode);
     }
+    // vůz stojící v točně (žlutý obrys na mapě); čas se posouvá, takže se počítá s každou dávkou
+    for (const v of vehicles) {
+      const l = v._tid && v.state !== 255 ? this.layover(v, v._tid, now) : null;
+      v.atTerminus = !!l && (l.kind === 'start' || l.kind === 'end');
+    }
     for (const v of vehicles) {
       if (v.train) { if (v.cis) this.byTrip.set(`train:${v.cis.replace(/^0+/, '')}`, v); }
       else if (v.cis !== '000000' && v.trip) this.byTrip.set(`${v.cis}:${v.trip}`, v);
@@ -327,6 +368,16 @@ export class LiveTracker {
     return near ? { v: near, approximate: true } : null;
   }
 
+  /** Stání vozu v točně podle spoje [tid] z jízdního řádu webu (viz detectLayover). */
+  layover(v, tid, now = pragueNow()) {
+    const tt = this.tt, t = tt.trips[tid];
+    if (!t || !t.stops.length) return null;
+    const n = t.stops.length;
+    const s0 = tt.stops[t.stops[0]], sN = tt.stops[t.stops[n - 1]];
+    const pt = (s, time) => ({ t: time, lat: s?.hasCoords ? s.lat : 0, lng: s?.hasCoords ? s.lng : 0, name: s ? prettyName(s.name) : null });
+    return detectLayover(v, pt(s0, t.dep[0]), pt(sN, t.arr[n - 1]), isDayShift(v, t.t0, t.t1, now), now);
+  }
+
   /** Živé vozidlo, které jede daný spoj (nebo undefined). */
   forTrip(tid) {
     const t = this.tt.trips[tid];
@@ -350,7 +401,14 @@ export class LiveTracker {
       const k = cum.findIndex((c) => c >= pr.pos - 40);
       nextIdx = idx[k < 0 ? idx.length - 1 : k];
     }
+    const s0 = stops[0], sN = stops[stops.length - 1];
+    const now = pragueNow();
+    const layover = stops.length >= 2
+      ? detectLayover(v, { t: s0.dep ?? s0.arr, lat: s0.lat, lng: s0.lng, name: s0.name }, { t: sN.arr, lat: sN.lat, lng: sN.lng, name: sN.name },
+        isDayShift(v, s0.dep ?? s0.arr, sN.arr, now), now)
+      : null;
     return {
+      layover,
       trip: { line: r.line, head: r.head, agency: r.agency, isTrain: r.isTrain, remote: true },
       tid: null, exact: false,
       terminal: stops.length ? stops[stops.length - 1].name : null,
@@ -374,6 +432,7 @@ export class LiveTracker {
       nextIdx = poly.idx[k < 0 ? poly.idx.length - 1 : k];
     }
     return {
+      layover: this.layover(v, m.tid),
       trip: t, tid: m.tid, exact: m.exact,
       terminal: name(t.stops[t.stops.length - 1]),
       next: nextIdx != null ? name(t.stops[nextIdx]) : null,

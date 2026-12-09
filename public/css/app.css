@@ -191,6 +191,12 @@ body { overscroll-behavior: none; }
 .sheet .big-badge.train { background: var(--train); } .sheet .big-badge.late { background: #d6383e; }
 .sheet .big-badge .icon { width: 1.5rem; height: 1.5rem; }
 .sheet .big-badges { display: flex; flex-wrap: wrap; gap: .5rem; align-items: stretch; }
+/* vůz v točně: kde stojí a kdy vyjede (LayoverCard v appce) */
+.sheet .layover { display: flex; align-items: center; gap: .75rem; margin: .8rem 0 .2rem; padding: .75rem .9rem; border-radius: 16px; background: var(--brand-100); color: var(--brand-700); }
+.sheet .layover .icon { width: 1.5rem; height: 1.5rem; flex: none; }
+.sheet .layover div { display: flex; flex-direction: column; gap: .1rem; }
+.sheet .layover strong { font-size: .95rem; }
+.sheet .layover small { opacity: .8; }
 .sheet .big-badge.xmas { background: #800000; color: #fff; }
 .sheet dl { display: grid; gap: .45rem; margin: .9rem 0; }
 .sheet dt { display: inline; font-weight: 700; margin-right: .35rem; } .sheet dd { display: inline; margin: 0; color: var(--ink-2); }

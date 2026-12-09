@@ -1226,12 +1226,11 @@ function showRouteControls() {
   showEl($('#clear-route-icon'));
 }
 
+/** Tečka zastávky na trase (vrstva mapy pod vozidly) a případně popisek (DOM nad mapou). */
 function dot(lat, lng, cls, label, color = null) {
-  const el = document.createElement('div');
-  el.className = cls;
-  if (color) el.style.borderColor = color;   // zastávky na trase v barvě druhu dopravy
-  const m = S.map.addMarker({ lat, lng, el, z: 5 });
-  S.overlay.markers.push(m);
+  // zastávky na trase v barvě druhu dopravy; mezilehlé menší
+  const el = S.map.addStopDot(lat, lng, color, cls.includes('mid'));
+  S.overlay.markers.push(el);
   S.overlay.dots.push(el);
   if (label) {
     const l = document.createElement('div'); l.className = 'stop-label'; l.textContent = label;
@@ -1249,7 +1248,7 @@ function recolorForChristmas(live, tid = null) {
   if (!live?.christmas) return;
   const color = routeOf(STYLES.CHRISTMAS);
   for (const l of S.overlay.lines) if (l.tid == null || tid == null || l.tid === tid) l.setColor?.(color);
-  for (const el of S.overlay.dots) if (el.dataset.tid === undefined || tid == null || +el.dataset.tid === tid) el.style.borderColor = color;
+  for (const el of S.overlay.dots) if (el.dataset.tid === undefined || tid == null || +el.dataset.tid === tid) el.setColor(color);
 }
 
 function pin(lat, lng, to) {
@@ -1443,6 +1442,7 @@ function closeSheet() {
   S.selected = null;
   S.stopSel = null;
   clearInterval(S.stopTimer);
+  clearInterval(S.layoverTimer);
   // detail zajede dolů (na mobilu přes celou výšku, na počítači jen kousek)
   const sh = $('#sheet');
   hideEl(sh, isMobile() ? { y: Math.max(120, sh.offsetHeight), duration: 220 } : { y: 16, duration: 170 });
@@ -1567,14 +1567,46 @@ function renderSheet() {
       ${d.terminal ? `<div><dt>${t('vehicle.final')}</dt><dd>${esc(vehStop(d.terminal, v.train))}</dd></div>` : v.dest ? `<div><dt>${t('vehicle.dir')}</dt><dd>${esc(vehStop(v.dest, v.train))}</dd></div>` : ''}
       ${v.agency || d.trip?.agency ? `<div><dt>${t('vehicle.agency')}</dt><dd>${esc(v.agency || d.trip.agency)}</dd></div>` : ''}
     </dl>
+    ${d.layover ? layoverCard(d.layover, v.train) : ''}
     <div class="chips">${v.ac ? `<span class="tag">${icon('snow')}${t('ac')}</span>` : ''}${v.low ? `<span class="tag">${icon('access')}${t('accessible')}</span>` : ''}</div>
     ${d.pending ? `<p class="age">${t('vehicle.looking')}</p>` : ''}
     ${d.trip ? `<button class="btn btn-primary" id="route-btn" type="button">${t('vehicle.route')}</button>` : ''}`;
   showEl(sheet);
+  // odpočet do odjezdu z točny tiká po sekundách (přepisuje se jen text, ne celý detail)
+  clearInterval(S.layoverTimer);
+  if (d.layover?.departAt) {
+    S.layoverTimer = setInterval(() => {
+      const el = $('#layover-sub');
+      if (!el || !S.selected) { clearInterval(S.layoverTimer); return; }
+      el.textContent = layoverSub(d.layover, v.train);
+    }, 1000);
+  }
   $('#route-btn')?.addEventListener('click', () => {
     drawVehicleRoute(d);
     if (matchMedia('(max-width: 640px)').matches) closeSheet();
   });
+}
+
+/** Podtitulek karty točny: kdy vůz vyjede a za jak dlouho (zaokrouhleno nahoru), jinak jen zastávka. */
+function layoverSub(l, train) {
+  const stop = l.stop ? vehStop(l.stop, train) : null;
+  if (!l.departAt) return stop;
+  const at = hhmm(pragueNow(l.departAt).sec);
+  const left = Math.ceil((l.departAt - Date.now()) / 60_000);
+  if (left <= 0) return t('layover.departing', { t: at });
+  if (l.kind === 'before' && stop) return t('layover.departsFrom', { stop, t: at, in: fmtMinutes(left) });
+  return t('layover.departs', { t: at, in: fmtMinutes(left) });
+}
+
+/** Karta „vůz stojí v točně“ (LayoverCard v appce): kde stojí a kdy vyjede. */
+function layoverCard(l, train) {
+  const title = t(`layover.${l.kind}`);
+  const sub = layoverSub(l, train);
+  const stop = l.kind === 'start' && l.stop && l.departAt ? vehStop(l.stop, train) : null;
+  return `<div class="layover">${icon(l.kind === 'end' ? 'pin' : 'clock')}<div>
+    <strong>${esc(title)}</strong>
+    ${sub ? `<span id="layover-sub">${esc(sub)}</span>` : ''}
+    ${stop ? `<small>${esc(stop)}</small>` : ''}</div></div>`;
 }
 
 /** Spoje vozidel mimo oblast ze serveru (uid → { at, data, pending }); dohledání se opakuje nejdřív po minutě. */

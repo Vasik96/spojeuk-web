@@ -1,5 +1,6 @@
 // Vozidla na mapě: vlastní WebGL vrstva uvnitř MapLibre (kreslí se v jednom snímku s mapou, na GPU).
 import { t } from './i18n.js';
+import { travelHeading } from './live.js';
 //
 // Historie: DOM značky (~3 000 elementů) a pak canvas 2D (tisíce drawImage za snímek) zasekávaly zoom na mobilu,
 // vrstvy MapLibre (GeoJSON) zase při každé změně dat znovu rozvrhovaly všechny štítky, takže pohyb vozidel
@@ -35,6 +36,10 @@ export const STYLES = {
   CHRISTMAS: { color: '#800000', route: '#800000', routeDark: '#EF5350' },  // vánoční vůz: tmavě červený „dárek“ se zlatou mašlí
 };
 export const LATE_COLOR = '#D32F2F';
+/** Obrys štítku vozu, který jede včas (světlá zelená, odliší se i od tmavě zelené výplně autobusu). */
+export const ONTIME_COLOR = '#4CE05A';
+/** Obrys štítku vozu stojícího v točně (a výplň jeho tečky při oddálení, kde obrys není vidět). */
+export const TERMINUS_COLOR = '#FDD835';
 // krátké upozornění na vůz (po „Mapa“ u spojení na mobilu): barvy motivu (nastavuje app.js podle světlého / tmavého),
 // fáze 1 = hlavní barva, 2 = tmavší odstín, obrys v barvě plochy
 const HL = { bg: ['#3d9de8', '#1d6cb2'], fg: ['#fff', '#fff'], stroke: '#fff' };
@@ -56,14 +61,15 @@ export function vehicleStyle(v) {
 
 /** Styl podle druhu dopravy a zpoždění, bez vánočního přebarvení (kategorie, ikona, rámeček zpoždění). */
 export function baseStyle(v) {
-  if (v.mode === 'trolleybus') return v.delay > 3 ? 'TROLLEYBUS_LATE' : 'TROLLEYBUS';
+  // zpoždění ukazuje obrys štítku (lateMinutes), ne výplň
+  if (v.mode === 'trolleybus') return 'TROLLEYBUS';
   switch (vehicleMode(v)) {
     case 'train': return 'TRAIN';
     case 'tram': return 'TRAM';
     case 'ferry': return 'FERRY';
     case 'funicular': return 'FUNICULAR';
     case 'metro': return { A: 'METRO_A', B: 'METRO_B', C: 'METRO_C' }[String(v.line).trim().toUpperCase()] || 'METRO';
-    default: return v.delay > 3 ? 'BUS_LATE' : 'BUS';
+    default: return 'BUS';
   }
 }
 
@@ -82,10 +88,21 @@ export const CATEGORIES = [
   { id: 'train', label: t('cat.train') },
 ];
 
-/** Zpoždění tramvaje / metra (u nich barva zpoždění neukazuje): červený rámeček kolem štítku / tečky. */
+/**
+ * Zpoždění pro obrys štítku: > 3 min = červený obrys (jinak zelený), u všech druhů dopravy. Výplň zůstává v barvě
+ * druhu (dřív byl zpožděný autobus celý červený). 0 = včas.
+ */
 export function lateMinutes(v) {
-  const s = baseStyle(v);
-  return (s === 'TRAM' || s === 'TROLLEYBUS' || s.startsWith('METRO')) && v.delay > 3 ? Math.min(99, v.delay) : 0;
+  return v.delay > 3 ? Math.min(99, v.delay) : 0;
+}
+
+/**
+ * Text štítku na mapě: u osobních vlaků ("Os 12345") jen "Os", ostatní vlaky ("R 1322", "LE 1234") celé označení
+ * zmenšeným písmem (vejde se do kruhu). Celé označení je v detailu vozu. Linky (U1, S4, 451) beze změny.
+ */
+export function mapLabelText(v) {
+  const line = String(v.line ?? '?');
+  return v.train && /^Os\s+\d+$/.test(line.trim()) ? 'Os' : line;
 }
 
 // ───────────── bitmapy ─────────────
@@ -110,34 +127,35 @@ function roundRect(g, x, y, w, h, r) {
 }
 
 /**
- * Štítek s číslem linky (createLineMarkerDrawable v appce). Velikosti v CSS px, bitmapa v rozlišení displeje.
- * phase 0 = běžný, 1/2 = blikání při upozornění na vůz, 3 = vybraný (o 20 % větší, s modrým kroužkem, nebliká).
- * late = červený rámeček KOLEM štítku (barevná část zůstane stejně velká).
+ * Štítek s číslem linky (createLineMarkerDrawable v appce): kruh, delší linka se vejde zmenšeným písmem. Velikosti
+ * v CSS px, bitmapa v rozlišení displeje. phase 0 = běžný, 1/2 = blikání při upozornění na vůz, 3 = vybraný (o 20 %
+ * větší, s modrým kroužkem, nebliká). Obrys KOLEM štítku (barevná část zůstane stejně velká): žlutý = stojí v točně,
+ * jinak červený = zpoždění / zelený = včas.
  */
 const meas = canvas(1, 1).getContext('2d');
 
-function drawLabel(line, styleKey, phase, late, dpr, alpha = 1, target = null) {
-  if (phase === 3) return drawSelected(line, styleKey, late, dpr);
+/** Průměr kruhu štítku a velikost písma podle fáze (appka: 25 / 31 / 36 dp). */
+const LABEL_D = [25, 36, 31];
+const LABEL_TEXT = [12, 15.5, 13.5];
+const LABEL_RING = 2;
+/** Vnější poloměr běžného štítku (i s obrysem): na něm sedí šipka směru. */
+export const LABEL_R = LABEL_D[0] / 2 + LABEL_RING;
+
+function drawLabel(line, styleKey, phase, late, dpr, alpha = 1, target = null, terminus = false) {
+  if (phase === 3) return drawSelected(line, styleKey, late, dpr, terminus);
   const st = STYLES[styleKey] || STYLES.BUS;
   const hl = phase !== 0;
-  const textPx = phase === 1 ? 17 : phase === 2 ? 15 : 13;
-  const hPx = phase === 1 ? 38 : phase === 2 ? 32 : 26;
-  let pad = hl ? 26 : 18;
-  const maxW = hl ? 84 : 72;
-  let size = textPx;
+  const D = LABEL_D[phase];
+  let size = LABEL_TEXT[phase];
   meas.font = font(size);
-  if (line.length > 3) {
-    pad = hl ? 20 : 12;
-    const full = meas.measureText(line).width;
-    if (full > maxW - pad) { size = Math.max(8, size * (maxW - pad) / full); meas.font = font(size); }
-  }
-  const tw = meas.measureText(line).width;
-  const pillW = Math.max(36, Math.ceil(tw + pad));
+  // linka se nikdy neořezává: písmo se zmenší, dokud se text nevejde do kruhu (s okrajem)
+  const maxT = D - 6, tw = meas.measureText(line).width;
+  if (tw > maxT) size = Math.max(6, size * maxT / tw);
   const xmas = styleKey === 'CHRISTMAS' && !hl;
-  const ring = late && !hl ? 4 : 0;
+  const ring = hl ? 0 : LABEL_RING;
   // místo pro mašli nad štítkem; stejně tak dole, aby štítek zůstal na středu bitmapy (tj. na poloze vozu)
   const xt = xmas ? 10 : 0;
-  const w = pillW + 2 * ring, h = hPx + 2 * ring + 2 * xt;
+  const w = D + 2 * ring, h = D + 2 * ring + 2 * xt;
   let c;
   if (target) { c = target; c.width = Math.max(1, Math.ceil(w * dpr)); c.height = Math.max(1, Math.ceil(h * dpr)); }   // změna rozměru = čisté plátno
   else c = canvas(w * dpr, h * dpr);
@@ -145,19 +163,51 @@ function drawLabel(line, styleKey, phase, late, dpr, alpha = 1, target = null) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.scale(dpr, dpr);
   g.globalAlpha = alpha;   // zastaralá poloha: poloprůhledný štítek (jako v appce)
-  if (ring) { g.fillStyle = LATE_COLOR; roundRect(g, 0, xt, w, h - 2 * xt, (h - 2 * xt) / 2); g.fill(); }
+  const cx = w / 2, cy = h / 2;
+  if (ring) {
+    g.fillStyle = terminus ? TERMINUS_COLOR : late ? LATE_COLOR : ONTIME_COLOR;
+    g.beginPath(); g.arc(cx, cy, w / 2, 0, Math.PI * 2); g.fill();
+  }
   const stroke = hl ? 2.5 : 0;
-  const ins = stroke / 2;
   g.fillStyle = hl ? HL.bg[phase - 1] : st.color;
-  roundRect(g, ring + ins, xt + ring + ins, pillW - 2 * ins, hPx - 2 * ins, (hPx - 2 * ins) / 2);
+  g.beginPath(); g.arc(cx, cy, D / 2 - stroke / 2, 0, Math.PI * 2);
   g.fill();
-  if (xmas) drawBow(g, ring + pillW / 2, xt + ring + 0.5);
   if (hl) { g.strokeStyle = HL.stroke; g.lineWidth = stroke; g.stroke(); }
+  if (xmas) drawBow(g, cx, xt + ring + 0.5);
   g.fillStyle = hl ? HL.fg[phase - 1] : st.darkText ? '#000' : '#fff';
   g.font = font(size);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(line, w / 2, h / 2 + size * 0.04);
+  g.fillText(line, cx, cy + size * 0.04);
+  return { img: c, w, h };
+}
+
+/** Šipka směru (nubBitmap v appce): rozměry v CSS px, spodních NUB_OVERLAP px leží pod štítkem. */
+const NUB_OVERLAP = 2.5;
+const NUB = { small: { w: 14.4, h: 7.8 + NUB_OVERLAP }, big: { w: 18, h: 9.6 + NUB_OVERLAP } };
+/** Vzdálenost středu šipky od středu štítku s vnějším poloměrem [r]. */
+export const nubDist = (r, big = false) => r + (big ? NUB.big : NUB.small).h / 2 - NUB_OVERLAP;
+
+/** Zaoblený trojúhelník špičkou nahoru v barvě vozu (mapa ho otočí podle směru jízdy a přilepí na obvod štítku). */
+function drawNub(color, big, dpr, alpha = 1, target = null) {
+  const { w, h } = big ? NUB.big : NUB.small;
+  let c;
+  if (target) { c = target; c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr); }
+  else c = canvas(w * dpr, h * dpr);
+  const g = c.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.scale(dpr, dpr);
+  g.globalAlpha = alpha;
+  // zaoblené rohy (CornerPathEffect v appce): ze středu základny přes rohy obloukem
+  const A = [0, h], B = [w / 2, 0.6], C = [w, h], r = 2;
+  g.beginPath();
+  g.moveTo(w / 2, h);
+  g.arcTo(C[0], C[1], B[0], B[1], r);
+  g.arcTo(B[0], B[1], A[0], A[1], r);
+  g.arcTo(A[0], A[1], C[0], C[1], r);
+  g.closePath();
+  g.fillStyle = color; g.strokeStyle = color; g.lineWidth = 1.2; g.lineJoin = 'round';
+  g.fill(); g.stroke();
   return { img: c, w, h };
 }
 
@@ -186,8 +236,8 @@ function drawBow(g, cx, ky) {
 }
 
 /** Vybrané vozidlo: běžný štítek zvětšený o 20 % s modrým kroužkem kolem (jako dřívější DOM značka .veh.sel). */
-function drawSelected(line, styleKey, late, dpr) {
-  const base = drawLabel(line, styleKey, 0, late, dpr * 1.2);
+function drawSelected(line, styleKey, late, dpr, terminus = false) {
+  const base = drawLabel(line, styleKey, 0, late, dpr * 1.2, 1, null, terminus);
   const ring = 4;
   const w = base.w * 1.2 + 2 * ring, h = base.h * 1.2 + 2 * ring;
   const c = canvas(w * dpr, h * dpr);
@@ -242,7 +292,7 @@ export const GL_LAYER = 'veh-gl';
 const MOVE_MS = 1000;          // přesun na novou polohu ze serveru (bez předpovědi pohybu)
 const TELEPORT_M = 3000;       // větší skok se neanimuje (jiný spoj, chyba polohy)
 const M_PER_DEG = 111_320;
-const FLOATS = 18;             // na vrchol: from(2) to(2) t0(1) corner(2) half(2) uv(4) color(4) late(1)
+const FLOATS = 20;             // na vrchol: from(2) to(2) t0(1) corner(2) half(2) uv(4) color(4) late(1) dir(1) dist(1)
 
 const rgba = (hex, a = 1) => [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255, a];
 const wxOf = (lng) => (lng + 180) / 360;
@@ -254,8 +304,8 @@ const easeOut = (l) => 1 - (1 - l) * (1 - l);   // zpomalení na konci (přesun 
 
 const VS = `
 attribute vec2 a_from; attribute vec2 a_to; attribute float a_t0; attribute vec2 a_corner; attribute vec2 a_half;
-attribute vec4 a_uv; attribute vec4 a_color; attribute float a_late;
-uniform mat4 u_matrix; uniform float u_time; uniform float u_dur; uniform vec2 u_vp; uniform float u_dpr;
+attribute vec4 a_uv; attribute vec4 a_color; attribute float a_late; attribute float a_dir; attribute float a_dist;
+uniform mat4 u_matrix; uniform float u_time; uniform float u_dur; uniform vec2 u_vp; uniform float u_dpr; uniform float u_bearing;
 varying vec2 v_uv; varying vec2 v_local; varying vec4 v_color; varying float v_dot; varying float v_late;
 void main() {
   float l = a_t0 < 0.0 ? 1.0 : clamp((u_time - a_t0) / u_dur, 0.0, 1.0);
@@ -263,7 +313,14 @@ void main() {
   vec4 c = u_matrix * vec4(mix(a_from, a_to, t), 0.0, 1.0);
   // střed na celé pixely displeje a velikost v celých pixelech = štítek 1:1 s atlasem (ostrý)
   vec2 px = floor((c.xy / c.w * 0.5 + 0.5) * u_vp * u_dpr + 0.5);
-  vec2 q = (px + a_corner * a_half * u_dpr) / (u_vp * u_dpr) * 2.0 - 1.0;
+  vec2 loc = a_corner * a_half;
+  if (a_dist > 0.0) {
+    // šipka směru: otočená podle směru jízdy (azimut minus otočení mapy) a posunutá na obvod štítku (y nahoru)
+    float ang = a_dir - u_bearing;
+    float sn = sin(ang), cs = cos(ang);
+    loc = vec2(loc.x * cs + loc.y * sn, -loc.x * sn + loc.y * cs) + vec2(sn, cs) * a_dist;
+  }
+  vec2 q = (px + loc * u_dpr) / (u_vp * u_dpr) * 2.0 - 1.0;
   gl_Position = vec4(q * c.w, c.z, c.w);
   vec2 k = a_corner * 0.5 + 0.5;
   v_uv = vec2(mix(a_uv.x, a_uv.z, k.x), mix(a_uv.w, a_uv.y, k.y));
@@ -299,7 +356,7 @@ export class VehicleLayer {
   constructor(map, { onTap } = {}) {
     this.map = map;
     this.onTap = onTap;
-    this.items = new Map();      // uid → { v, fx, fy, tx, ty (světové 0..1), t0, style, late, line, key, color, cat, stale }
+    this.items = new Map();      // uid → { v, fx, fy, tx, ty (světové 0..1), t0, style, late, line, key, nubKey, dir, color, cat, stale }
     this.filter = null;          // Set kategorií, null = vše
     this.selected = null; this.flash = null;
     this.fade = new Fade();
@@ -366,7 +423,7 @@ export class VehicleLayer {
       this._meta(it);
       // jiná varianta štítku (zpoždění, zastaralá poloha): do nakreslení nové se ukazuje stará, ne tečka
       if (oldKey && oldKey !== it.key && this.rects.has(oldKey)) it.prevKey = oldKey;
-      if (!this._target().rects.has(it.key)) this.queue.add(it.key);
+      this._enqueue(it);
     }
     for (const uid of this.items.keys()) if (!seen.has(uid)) this.items.delete(uid);
     if (this.items.size) this.fade.startAppear();
@@ -382,11 +439,26 @@ export class VehicleLayer {
     const style = vehicleStyle(v);
     it.style = style;
     it.late = lateMinutes(v) > 0;
-    it.line = String(v.line ?? '?');
+    it.term = !!v.atTerminus;
+    it.line = mapLabelText(v);
     it.stale = v.ageSec >= STALE_S;
     it.color = STYLES[style].color;
+    // tečka vozu v točně je žlutá (obrys štítku při oddálení není vidět), vánoční zůstává
+    it.dotColor = it.term && style !== 'CHRISTMAS' ? TERMINUS_COLOR : it.color;
     it.cat = vehicleCategory(v);
-    it.key = `${it.line}|${style}|${it.late ? 1 : 0}|${it.stale ? 1 : 0}`;
+    it.key = `${it.line}|${style}|${it.late ? 1 : 0}|${it.stale ? 1 : 0}|${it.term ? 1 : 0}`;
+    // šipka směru jízdy (jen u štítků): v barvě vozu, směr ze zdroje / z pohybu (travelHeading); neznámý = bez šipky
+    const hd = travelHeading(v);
+    it.dir = hd == null ? null : (hd * Math.PI) / 180;
+    it.nubKey = it.dir == null ? null : `nub|${it.color}|${it.stale ? 1 : 0}`;
+  }
+
+  /** Klíče bitmap vozu v atlasu (štítek, případně šipka). */
+  _keys(it) { return it.nubKey ? [it.key, it.nubKey] : [it.key]; }
+
+  _enqueue(it) {
+    const rects = this._target().rects;
+    for (const k of this._keys(it)) if (!rects.has(k)) this.queue.add(k);
   }
 
   /** Aktuální (animovaná) poloha ve světových souřadnicích 0..1. */
@@ -454,10 +526,11 @@ export class VehicleLayer {
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
     this.prog = pr;
     this.attr = {};
-    for (const n of ['a_from', 'a_to', 'a_t0', 'a_corner', 'a_half', 'a_uv', 'a_color', 'a_late']) this.attr[n] = gl.getAttribLocation(pr, n);
+    for (const n of ['a_from', 'a_to', 'a_t0', 'a_corner', 'a_half', 'a_uv', 'a_color', 'a_late', 'a_dir', 'a_dist']) this.attr[n] = gl.getAttribLocation(pr, n);
     this.uni = {};
-    for (const n of ['u_matrix', 'u_time', 'u_dur', 'u_vp', 'u_dpr', 'u_tex', 'u_opacity']) this.uni[n] = gl.getUniformLocation(pr, n);
+    for (const n of ['u_matrix', 'u_time', 'u_dur', 'u_vp', 'u_dpr', 'u_tex', 'u_opacity', 'u_bearing']) this.uni[n] = gl.getUniformLocation(pr, n);
     this.bufDots = gl.createBuffer();
+    this.bufNubs = gl.createBuffer();
     this.bufLabels = gl.createBuffer();
     this.isGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
     this.vaoExt = this.isGL2 ? null : gl.getExtension('OES_vertex_array_object');
@@ -469,13 +542,13 @@ export class VehicleLayer {
     this._atlasReset();
     this._rebuild = true;
     // obrázky v atlasu jsou pryč: nakreslit znovu
-    for (const it of this.items.values()) this.queue.add(it.key);
+    for (const it of this.items.values()) for (const k of this._keys(it)) this.queue.add(k);
     this._kick();
   }
 
   _glFree(gl) {
     try {
-      gl.deleteProgram(this.prog); gl.deleteBuffer(this.bufDots); gl.deleteBuffer(this.bufLabels); gl.deleteTexture(this.tex);
+      gl.deleteProgram(this.prog); gl.deleteBuffer(this.bufDots); gl.deleteBuffer(this.bufNubs); gl.deleteBuffer(this.bufLabels); gl.deleteTexture(this.tex);
       if (this._back) gl.deleteTexture(this._back.tex);
       this._back = null;
       if (this.vao) { if (this.isGL2) gl.deleteVertexArray(this.vao); else this.vaoExt?.deleteVertexArrayOES(this.vao); }
@@ -520,7 +593,7 @@ export class VehicleLayer {
     const tex = this.gl.createTexture();
     this._initTex(tex);
     this._back = { tex, rects: new Map(), ax: 2, ay: 2, arow: 0 };
-    for (const it of this.items.values()) this.queue.add(it.key);
+    for (const it of this.items.values()) for (const k of this._keys(it)) this.queue.add(k);
     this._kick();
     return true;
   }
@@ -539,8 +612,13 @@ export class VehicleLayer {
       this._scratch = document.createElement('canvas');
       this._scratch.getContext('2d', { willReadFrequently: true });
     }
-    const [line, style, late, stale] = key.split('|');
-    const lb = drawLabel(line, style, 0, late === '1', this._adpr, stale === '1' ? 0.65 : 1, this._scratch);
+    const parts = key.split('|');
+    let lb;
+    if (parts[0] === 'nub' && parts.length === 3) lb = drawNub(parts[1], false, this._adpr, parts[2] === '1' ? 0.65 : 1, this._scratch);
+    else {
+      const [line, style, late, stale, term] = parts;
+      lb = drawLabel(line, style, 0, late === '1', this._adpr, stale === '1' ? 0.65 : 1, this._scratch, term === '1');
+    }
     const c = lb.img;
     this.uploads.push({ key, data: c.getContext('2d').getImageData(0, 0, c.width, c.height) });
   }
@@ -581,10 +659,11 @@ export class VehicleLayer {
     }
     // nový atlas hotový (všechny štítky současných vozidel): přepnout naráz
     if (this._back && !this.queue.size) {
+      const br = this._back.rects;
       let done = true;
-      for (const it of this.items.values()) if (!this._back.rects.has(it.key)) { done = false; break; }
+      for (const it of this.items.values()) if (this._keys(it).some((k) => !br.has(k))) { done = false; break; }
       if (done) this._swapBack();
-      else { for (const it of this.items.values()) if (!this._back.rects.has(it.key)) this.queue.add(it.key); this._kick(); }
+      else { for (const it of this.items.values()) for (const k of this._keys(it)) if (!br.has(k)) this.queue.add(k); this._kick(); }
     }
   }
 
@@ -603,8 +682,9 @@ export class VehicleLayer {
     const oy = (this._oy = wyOf(this.map.getCenter().lat));
     const dots = new Float32Array(list.length * 6 * FLOATS);
     const labs = new Float32Array(list.length * 6 * FLOATS);
+    const nubs = new Float32Array(list.length * 6 * FLOATS);
     const CORNERS = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1];
-    const put = (arr, i, it, half, uv, col) => {
+    const put = (arr, i, it, half, uv, col, dir = 0, dist = 0) => {
       let o = i * 6 * FLOATS;
       const t0 = it.t0 >= 0 && now - it.t0 < MOVE_MS ? it.t0 - this._base : -1;
       for (let k = 0; k < 6; k++) {
@@ -614,22 +694,30 @@ export class VehicleLayer {
         arr[o++] = uv[0]; arr[o++] = uv[1]; arr[o++] = uv[2]; arr[o++] = uv[3];
         arr[o++] = col[0]; arr[o++] = col[1]; arr[o++] = col[2]; arr[o++] = col[3];
         arr[o++] = it.late ? 1 : 0;
+        arr[o++] = dir; arr[o++] = dist;
       }
     };
     const DOT_UV = [-1, -1, -1, -1];
+    const nd = nubDist(LABEL_R);
+    let nn = 0;
     list.forEach((it, i) => {
       const col = rgba(it.color, it.stale ? 0.65 : 1);
       const dh = it.late ? 6.5 : 5.5;
-      put(dots, i, it, [dh, dh], DOT_UV, col);
+      put(dots, i, it, [dh, dh], DOT_UV, rgba(it.dotColor, it.stale ? 0.65 : 1));
       let r = this.rects.get(it.key);
       if (r) it.prevKey = null;
       else if (it.prevKey) r = this.rects.get(it.prevKey);
       if (r) put(labs, i, it, [r.hw, r.hh], [r.u0, r.v0, r.u1, r.v1], col);
       else put(labs, i, it, [dh, dh], DOT_UV, col);
+      // šipka jen u hotového štítku (k tečce nepatří)
+      const nr = r && it.nubKey ? this.rects.get(it.nubKey) : null;
+      if (nr) put(nubs, nn++, it, [nr.hw, nr.hh], [nr.u0, nr.v0, nr.u1, nr.v1], col, it.dir, nd);
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bufDots); gl.bufferData(gl.ARRAY_BUFFER, dots, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bufLabels); gl.bufferData(gl.ARRAY_BUFFER, labs, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bufNubs); gl.bufferData(gl.ARRAY_BUFFER, nubs.subarray(0, nn * 6 * FLOATS), gl.DYNAMIC_DRAW);
     this.count = list.length;
+    this.nubCount = nn;
     this.drawn = list;
     this._rebuild = false;
   }
@@ -640,7 +728,7 @@ export class VehicleLayer {
     const a = this.attr;
     const set = (loc, n, off) => { if (loc < 0) return; gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, st, off * 4); };
     set(a.a_from, 2, 0); set(a.a_to, 2, 2); set(a.a_t0, 1, 4); set(a.a_corner, 2, 5); set(a.a_half, 2, 7);
-    set(a.a_uv, 4, 9); set(a.a_color, 4, 13); set(a.a_late, 1, 17);
+    set(a.a_uv, 4, 9); set(a.a_color, 4, 13); set(a.a_late, 1, 17); set(a.a_dir, 1, 18); set(a.a_dist, 1, 19);
   }
 
   _render(gl, args) {
@@ -690,19 +778,22 @@ export class VehicleLayer {
       gl.uniform1f(this.uni.u_dur, MOVE_MS);
       gl.uniform2f(this.uni.u_vp, this.w, this.h);
       gl.uniform1f(this.uni.u_dpr, this._dpr);
+      gl.uniform1f(this.uni.u_bearing, (map.getBearing() * Math.PI) / 180);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       gl.uniform1i(this.uni.u_tex, 0);
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.CULL_FACE);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      const pass = (buf, a) => {
-        if (a <= 0.003) return;
+      const pass = (buf, a, n) => {
+        if (a <= 0.003 || !n) return;
         this._bindAttribs(gl, buf);
         gl.uniform1f(this.uni.u_opacity, a);
-        gl.drawArrays(gl.TRIANGLES, 0, this.count * 6);
+        gl.drawArrays(gl.TRIANGLES, 0, n * 6);
       };
-      pass(this.bufDots, dotA);
-      pass(this.bufLabels, labA);
+      pass(this.bufDots, dotA, this.count);
+      // šipky všech vozů pod všemi štítky (štítek kryje základnu své šipky a šipka nikdy neleží na cizím obrysu)
+      pass(this.bufNubs, labA, this.nubCount);
+      pass(this.bufLabels, labA, this.count);
       if (this.vao) { if (this.isGL2) gl.bindVertexArray(null); else this.vaoExt.bindVertexArrayOES(null); }
     }
     this._opa = [dotA, labA];
@@ -720,7 +811,7 @@ export class VehicleLayer {
     const dpr = this._mapDpr();
     if (dpr !== this._dpr) {
       this._dpr = dpr; this.selBmp.clear();
-      if (this.gl) { this._atlasReset(); for (const it of this.items.values()) this.queue.add(it.key); this._kick(); }
+      if (this.gl) { this._atlasReset(); for (const it of this.items.values()) for (const k of this._keys(it)) this.queue.add(k); this._kick(); }
     }
     this.w = r.width; this.h = r.height;
     this.canvas.width = Math.round(r.width * dpr); this.canvas.height = Math.round(r.height * dpr);
@@ -751,7 +842,7 @@ export class VehicleLayer {
       if (v.lat < S || v.lat > N || v.lng < W || v.lng > E) continue;
       if (this.filter && !this.filter.has(it.cat)) continue;
       if (!this.rects.has(it.key) && !(it.prevKey && this.rects.has(it.prevKey))) missing++;
-      if (this.queue.has(it.key)) first.push(it.key);
+      for (const k of this._keys(it)) if (this.queue.has(k)) first.push(k);
     }
     this._visMissing = missing;
     const paint = (k) => {
@@ -783,10 +874,24 @@ export class VehicleLayer {
     const p = this.map.project(this.position(uid));
     const flash = uid === this.flash;
     const phase = flash ? (Math.floor(now / 400) % 2 === 0 ? 1 : 2) : 3;
-    const k = `${it.line}|${it.style}|${phase}|${it.late ? 1 : 0}`;
+    const k = `${it.line}|${it.style}|${phase}|${it.late ? 1 : 0}|${it.term ? 1 : 0}`;
     let b = this.selBmp.get(k);
-    if (!b) { b = drawLabel(it.line, it.style, phase, it.late, dpr); this.selBmp.set(k, b); }
+    if (!b) { b = drawLabel(it.line, it.style, phase, it.late, dpr, 1, null, it.term); this.selBmp.set(k, b); }
     g.globalAlpha = Math.max(this.fade.appear, 0.01);
+    // šipka směru pod štítek, na obvod kruhu (vybraný: i s modrým kroužkem)
+    if (it.dir != null && this.fade.labelAlpha > 0.5) {
+      const nk = `nub|${flash ? HL.bg[phase - 1] : it.color}`;
+      let nb = this.selBmp.get(nk);
+      if (!nb) { nb = drawNub(flash ? HL.bg[phase - 1] : it.color, true, dpr); this.selBmp.set(nk, nb); }
+      const r = phase === 3 ? b.w / 2 : LABEL_D[phase] / 2;
+      const ang = it.dir - (this.map.getBearing() * Math.PI) / 180;
+      const d = nubDist(r, true);
+      g.save();
+      g.translate(p.x + Math.sin(ang) * d, p.y - Math.cos(ang) * d);
+      g.rotate(ang);
+      g.drawImage(nb.img, -nb.w / 2, -nb.h / 2, nb.w, nb.h);
+      g.restore();
+    }
     g.drawImage(b.img, Math.round(p.x - b.w / 2), Math.round(p.y - b.h / 2), b.w, b.h);
     g.globalAlpha = 1;
     this._hl = { x: p.x, y: p.y, hw: b.w / 2, hh: b.h / 2, v: it.v };

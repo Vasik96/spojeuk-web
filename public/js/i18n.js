@@ -177,6 +177,9 @@ const DICT = {
     'vehicle.dir': 'Směr:', 'vehicle.agency': 'Dopravce:',
     'vehicle.looking': 'Dohledávám spoj…', 'vehicle.route': 'Zobrazit trasu spoje',
     'vehicle.xmas': 'Vánoční vůz',
+    'layover.start': 'Čeká na konečné', 'layover.before': 'Spoj ještě nevyjel', 'layover.end': 'Dojel na konečnou',
+    'layover.departs': 'Vyjede v {t} · za {in}', 'layover.departsFrom': 'Z {stop} vyjede v {t} · za {in}',
+    'layover.departing': 'Právě vyjíždí (odjezd {t})',
     'source.none': 'žádný',
     'age.now': 'Aktuální poloha', 'age.ago': 'Poloha před {t}', 'age.old': 'Poloha stará {t}. Zdroj teď vozidlo nedodává.',
 
@@ -346,6 +349,9 @@ const DICT = {
     'vehicle.dir': 'Direction:', 'vehicle.agency': 'Operator:',
     'vehicle.looking': 'Looking up the trip…', 'vehicle.route': 'Show route',
     'vehicle.xmas': 'Christmas vehicle',
+    'layover.start': 'Waiting at terminus', 'layover.before': 'Trip not started yet', 'layover.end': 'Arrived at terminus',
+    'layover.departs': 'Departs at {t} · in {in}', 'layover.departsFrom': 'Departs from {stop} at {t} · in {in}',
+    'layover.departing': 'Departing now (scheduled {t})',
     'source.none': 'none',
     'age.now': 'Current position', 'age.ago': 'Position from {t} ago', 'age.old': 'Position is {t} old. The source no longer reports this vehicle.',
 

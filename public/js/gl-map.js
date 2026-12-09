@@ -65,6 +65,7 @@ export class MapView {
     this.listeners = {};
     this.markers = new Set();
     this.lines = new Set();
+    this.stopDots = new Set();   // tečky zastávek trasy (vrstva mapy pod vozidly, viz addStopDot)
     this._seq = 0;
     this._errors = 0; this._tilesOk = 0; this._warned = false;
 
@@ -206,11 +207,56 @@ export class MapView {
     return line;
   }
 
+  /**
+   * Tečka zastávky na zobrazené trasě: bílý kroužek s obrysem v barvě trasy. Kreslí se jako vrstva mapy POD vozidly
+   * (jako v appce), dřív DOM značka nad vším. Vrací { setColor, remove } (remove kvůli seznamu značek v app.js).
+   */
+  addStopDot(lat, lng, color, mid = true) {
+    const view = this;
+    const d = { lat, lng, color, mid, dataset: {},
+      setColor(c) { d.color = c; view._stopDotsDirty(); },
+      remove() { view.stopDots.delete(d); view._stopDotsDirty(); } };
+    this.stopDots.add(d);
+    this._stopDotsDirty();
+    return d;
+  }
+
+  /** Změny teček se sejdou do jedné aktualizace zdroje za snímek. */
+  _stopDotsDirty() {
+    if (this._dotsRaf) return;
+    this._dotsRaf = requestAnimationFrame(() => { this._dotsRaf = 0; this._applyStopDots(); });
+  }
+
+  _applyStopDots() {
+    const map = this.map;
+    const data = {
+      type: 'FeatureCollection',
+      features: [...this.stopDots].map((d) => ({ type: 'Feature', properties: { c: d.color || '#3fa9f0', m: d.mid ? 1 : 0 }, geometry: { type: 'Point', coordinates: [d.lng, d.lat] } })),
+    };
+    try {
+      const src = map.getSource('route-stops');
+      if (src) { src.setData(data); return; }
+      if (!this.stopDots.size) return;
+      map.addSource('route-stops', { type: 'geojson', data });
+      map.addLayer({
+        id: 'route-stops', type: 'circle', source: 'route-stops',
+        paint: {
+          'circle-color': '#fff',
+          'circle-radius': ['case', ['==', ['get', 'm'], 1], 2.5, 4],
+          'circle-stroke-width': ['case', ['==', ['get', 'm'], 1], 2, 3],
+          'circle-stroke-color': ['get', 'c'],
+          'circle-pitch-alignment': 'map',
+        },
+      }, map.getLayer('veh-gl') ? 'veh-gl' : undefined);
+    } catch { /* styl se načítá: doplní se ze 'style.load' */ }
+  }
+
   destroy() { this._dead = true; this.map.remove(); }
 
   _reapply() {
     if (!this.map.hasImage('route-arrow')) this.map.addImage('route-arrow', arrowImage(), { pixelRatio: 2 });
     for (const l of this.lines) l._apply(true);
+    if (this.stopDots.size) this._applyStopDots();
   }
 
   _buildControls() {
@@ -311,7 +357,8 @@ class GlLine {
     // trasy pod vozidly (vrstva 'veh-gl' z vehicle-layer.js), vozidla zůstanou navrch jako v appce;
     // pěší trasa (tečky) nad trasou spoje jako v appce: čára spoje jde pod první už nakreslené tečky
     const dots = s.dash ? null : [...this.view.lines].map((l) => `${l.id}-dots`).find((d) => map.getLayer(d));
-    const before = dots ?? (map.getLayer('veh-gl') ? 'veh-gl' : undefined);
+    // tečky zastávek trasy (addStopDot) zůstávají nad čarou i u trasy dokreslené později (tvar ze serveru / OSRM)
+    const before = dots ?? (map.getLayer('route-stops') ? 'route-stops' : map.getLayer('veh-gl') ? 'veh-gl' : undefined);
     // trasa se plynule objeví: průhlednost začne na 0 a přechodem (paint transition) jde na cílovou hodnotu
     const fade = { duration: FADE_MS, delay: 0 };
     if (s.dash) { this._addDots(map, s, id, before, fade); return; }
