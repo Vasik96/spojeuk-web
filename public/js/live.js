@@ -2,7 +2,7 @@
 import { CONFIG } from './config.js';
 import { distanceM, M_PER_DEG_LAT, M_PER_DEG_LNG, prettyName, pragueNow, addDays, dayDiff, foldText, normLine } from './util.js';
 import { t } from './i18n.js';
-import { learnLineKind } from './line-kinds.js';
+import { LineKindBatch, applyLineKindBatch } from './line-kinds.js';
 import { baseTrainNo } from './train-line.js';
 
 // párování vozidel bez čísla spoje (DPMÚL) podle polohy: port TripLocator.matchByPosition z Android appky
@@ -294,11 +294,14 @@ export class LiveTracker {
     }
     if (this.matchCache.size > 3000) this.matchCache.clear();
     // druh linky (trolejbus, tramvaj…) ze serveru pro barvy odjezdů a tras z jízdního řádu (line-kinds.js)
+    // (po snímcích: ojedinělý vůz jiného druhu linku nepřepíše, opakovaně jen autobusy ji odnaučí; neaktuální vozy ne)
+    const kindsBatch = new LineKindBatch();
     for (const v of vehicles) {
-      if (!v._tid || !v.mode) continue;
+      if (!v._tid || !v.mode || v.state === 255) continue;
       const trip = tt.trips[v._tid];
-      if (trip && (v._exact || normLine(v.line) === normLine(trip.line))) learnLineKind(trip.agency, trip.line, v.mode);
+      if (trip && (v._exact || normLine(v.line) === normLine(trip.line))) kindsBatch.add(trip.agency, trip.line, v.mode);
     }
+    applyLineKindBatch(kindsBatch);
     // vůz stojící v točně (žlutý obrys na mapě); čas se posouvá, takže se počítá s každou dávkou
     for (const v of vehicles) {
       const l = v._tid && v.state !== 255 ? this.layover(v, v._tid, now) : null;
