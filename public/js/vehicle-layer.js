@@ -185,15 +185,35 @@ function drawLabel(line, styleKey, phase, late, dpr, alpha = 1, target = null, t
 /** Barva obrysu štítku: žlutá = v točně, červená = zpoždění, zelená = včas. */
 export const labelRingColor = (late, terminus) => (terminus ? TERMINUS_COLOR : late ? LATE_COLOR : ONTIME_COLOR);
 
-/** Šipka směru (nubBitmap v appce): rozměry v CSS px, spodních NUB_OVERLAP px leží pod štítkem. */
-const NUB_OVERLAP = 2.5;
-const NUB = { small: { w: 15.24, h: 8.26 + NUB_OVERLAP }, big: { w: 19.05, h: 10.16 + NUB_OVERLAP } };
-/** Vzdálenost středu šipky od středu štítku s vnějším poloměrem [r]. */
-export const nubDist = (r, big = false) => r + (big ? NUB.big : NUB.small).h / 2 - NUB_OVERLAP;
+/** Jak daleko za obvod štítku sahá špička šipky směru (CSS px; běžný / zvýrazněný štítek). */
+const NUB_REACH = 8.26, NUB_REACH_BIG = 10.16;
 
-/** Zaoblený trojúhelník špičkou nahoru v barvě obrysu štítku (mapa ho otočí podle směru jízdy a přilepí na obvod štítku). */
-function drawNub(color, big, dpr, alpha = 1, target = null) {
-  const { w, h } = big ? NUB.big : NUB.small;
+const NUB_BASE = 35 * Math.PI / 180, NUB_TIP = 33 * Math.PI / 180;
+
+/**
+ * Tvar šipky pro kruhový štítek s vnějším poloměrem [r] (nubBitmap v appce): bok vychází z obrysu kousek od osy
+ * ve směru tečny ke kruhu a plynulou křivkou přechází do rovné hrany ke špičce – bez zlomu, nesahá do stran.
+ * Souřadnice v CSS px v bitmapě se špičkou nahoře; dist = střed bitmapy od středu štítku.
+ */
+function nubGeom(r, big = false) {
+  const reach = big ? NUB_REACH_BIG : NUB_REACH, u = reach / 8.26, tipPad = 0.6;
+  const t = r + reach;
+  const sa = Math.sin(NUB_BASE), ca = Math.cos(NUB_BASE), sb = Math.sin(NUB_TIP), cb = Math.cos(NUB_TIP);
+  const w = 2 * r * sa + 2, cx = w / 2, cy = tipPad + t;
+  const h = cy - 0.9 * r * ca;
+  const p0 = [r * sa, r * ca];
+  const e = [sb * 1.6 * u, t - cb * 1.6 * u];
+  const p1 = [p0[0] - ca * 3.5 * u, p0[1] + sa * 3.5 * u];
+  const p2 = [e[0] + sb * 4 * u, e[1] - cb * 4 * u];
+  return { w, h, cx, cy, t, p0, p1, p2, e, dist: cy - h / 2 };
+}
+/** Vzdálenost středu šipky od středu štítku s vnějším poloměrem [r]. */
+export const nubDist = (r, big = false) => nubGeom(r, big).dist;
+
+/** Šipka směru v barvě obrysu štítku, špičkou nahoru (mapa ji otočí podle směru jízdy a přilepí na obvod štítku). */
+function drawNub(color, r, big, dpr, alpha = 1, target = null) {
+  const G = nubGeom(r, big);
+  const { w, h, cx, cy, t, p0, p1, p2, e } = G;
   let c;
   if (target) { c = target; c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr); }
   else c = canvas(w * dpr, h * dpr);
@@ -201,20 +221,18 @@ function drawNub(color, big, dpr, alpha = 1, target = null) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.scale(dpr, dpr);
   g.globalAlpha = alpha;
-  // zaoblené rohy jako CornerPathEffect(2) v appce: ta zaobluje 2 px od rohu po každé hraně, oblouk se stejnou
-  // délkou tečny má poloměr 2·tan(úhel / 2), u ostré špičky tedy menší (jinak by byla tupá)
-  const A = [0, h], B = [w / 2, 0.6], C = [w, h];
-  const tip = 2 * Math.atan2(w / 2, h - 0.6), base = (Math.PI - tip) / 2;
-  const rTip = 2 * Math.tan(tip / 2), rBase = 2 * Math.tan(base / 2);
+  const X = (x) => cx + x, Y = (y) => cy - y;
   g.beginPath();
-  g.moveTo(w / 2, h);
-  g.arcTo(C[0], C[1], B[0], B[1], rBase);
-  g.arcTo(B[0], B[1], A[0], A[1], rTip);
-  g.arcTo(A[0], A[1], C[0], C[1], rBase);
+  g.moveTo(X(-p0[0] * 0.9), Y(p0[1] * 0.9));
+  g.lineTo(X(-p0[0]), Y(p0[1]));
+  g.bezierCurveTo(X(-p1[0]), Y(p1[1]), X(-p2[0]), Y(p2[1]), X(-e[0]), Y(e[1]));
+  g.quadraticCurveTo(X(0), Y(t), X(e[0]), Y(e[1]));
+  g.bezierCurveTo(X(p2[0]), Y(p2[1]), X(p1[0]), Y(p1[1]), X(p0[0]), Y(p0[1]));
+  g.lineTo(X(p0[0] * 0.9), Y(p0[1] * 0.9));
   g.closePath();
-  g.fillStyle = color; g.strokeStyle = color; g.lineWidth = 1.2; g.lineJoin = 'round';
-  g.fill(); g.stroke();
-  return { img: c, w, h };
+  g.fillStyle = color;
+  g.fill();
+  return { img: c, w, h, dist: G.dist };
 }
 
 /** Zlatá dárková mašle na horním okraji vánočního štítku (smyčky nahoru, stužky přes okraj; MapMarkers.kt v appce). */
@@ -622,7 +640,7 @@ export class VehicleLayer {
     }
     const parts = key.split('|');
     let lb;
-    if (parts[0] === 'nub' && parts.length === 3) lb = drawNub(parts[1], false, this._adpr, parts[2] === '1' ? 0.65 : 1, this._scratch);
+    if (parts[0] === 'nub' && parts.length === 3) lb = drawNub(parts[1], LABEL_R, false, this._adpr, parts[2] === '1' ? 0.65 : 1, this._scratch);
     else {
       const [line, style, late, stale, term] = parts;
       lb = drawLabel(line, style, 0, late === '1', this._adpr, stale === '1' ? 0.65 : 1, this._scratch, term === '1');
@@ -890,12 +908,12 @@ export class VehicleLayer {
     if (it.dir != null && this.fade.labelAlpha > 0.5) {
       // zvýraznění bliká bez obrysu: šipka v jeho barvě, vybraný štítek obrys má
       const nc = flash ? HL.bg[phase - 1] : it.ring;
-      const nk = `nub|${nc}`;
-      let nb = this.selBmp.get(nk);
-      if (!nb) { nb = drawNub(nc, true, dpr); this.selBmp.set(nk, nb); }
       const r = phase === 3 ? LABEL_R * 1.2 : LABEL_D[phase] / 2;   // vybraný: na zelený obrys (pod modrý kroužek)
+      const nk = `nub|${nc}|${r}`;
+      let nb = this.selBmp.get(nk);
+      if (!nb) { nb = drawNub(nc, r, true, dpr); this.selBmp.set(nk, nb); }
       const ang = it.dir - (this.map.getBearing() * Math.PI) / 180;
-      const d = nubDist(r, true);
+      const d = nb.dist;
       g.save();
       g.translate(p.x + Math.sin(ang) * d, p.y - Math.cos(ang) * d);
       g.rotate(ang);
