@@ -3,13 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Spoje UK – vyhledávání spojení a živá mapa</title>
-  <meta name="description" content="Spojení a živá mapa vozidel Dopravy Ústeckého kraje. Hledání funguje offline.">
+  <title>Spoje UK – spojení, jízdní řády a MHD v Ústeckém kraji | živá mapa</title>
+  <meta name="description" content="Spoje Ústeckého kraje: vyhledávání spojení, jízdní řády a odjezdy autobusů, MHD, tramvají a vlaků (Doprava Ústeckého kraje, DÚK) v Ústí nad Labem, Teplicích, Děčíně, Mostě, Chomutově a dalších městech. Živá mapa vozidel se zpožděním, funguje i offline.">
+  <meta name="keywords" content="spoje uk, spojeuk, spoje ústeckého kraje, doprava ústeckého kraje, DÚK, jízdní řády ústecký kraj, spojení ústecký kraj, mhd ústí nad labem, doprava ústí, autobusy ústí nad labem, trolejbusy ústí, mhd teplice, mhd děčín, mhd most, mhd chomutov, mhd litoměřice, vlaky ústecký kraj, odjezdy ze zastávky, zpoždění autobusů, živá mapa autobusů, poloha autobusu, vyhledávač spojení">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://spojeuk.duckdns.org/">
   <meta name="theme-color" content="#3d9de8">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Spoje UK – spojení a živá mapa po Ústeckém kraji">
+  <meta property="og:site_name" content="Spoje UK">
+  <meta property="og:locale" content="cs_CZ">
+  <meta property="og:url" content="https://spojeuk.duckdns.org/">
+  <meta property="og:title" content="Spoje UK – spojení, jízdní řády a MHD v Ústeckém kraji">
   <meta property="og:description" content="Hledání spojení offline, přestupy, živé polohy autobusů a vlaků se zpožděním.">
-  <meta property="og:image" content="/assets/og-image.png">
+  <meta property="og:image" content="https://spojeuk.duckdns.org/assets/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
@@ -21,6 +27,44 @@
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/app.css">
   <script src="/js/theme-init.js"></script>
+  <!-- strukturovaná data pro vyhledávače (název, alternativní názvy, oblast) -->
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "Spoje UK",
+  "alternateName": [
+    "SpojeUK",
+    "Spoje Ústeckého kraje",
+    "Doprava Ústeckého kraje – spojení a jízdní řády",
+    "MHD Ústí nad Labem",
+    "Jízdní řády Ústeckého kraje"
+  ],
+  "url": "https://spojeuk.duckdns.org/",
+  "description": "Vyhledávání spojení, jízdní řády a odjezdy ze zastávek pro autobusy, MHD, tramvaje, trolejbusy a vlaky v Ústeckém kraji (Doprava Ústeckého kraje, DÚK). Živá mapa poloh vozidel se zpožděním.",
+  "applicationCategory": "TravelApplication",
+  "operatingSystem": "Web, Android",
+  "inLanguage": [
+    "cs",
+    "en"
+  ],
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "CZK"
+  },
+  "areaServed": {
+    "@type": "AdministrativeArea",
+    "name": "Ústecký kraj"
+  },
+  "keywords": "spoje, spojení, jízdní řády, MHD, autobusy, vlaky, tramvaje, trolejbusy, odjezdy, zpoždění, Doprava Ústeckého kraje, DÚK, Ústecký kraj, Ústí nad Labem, Teplice, Děčín, Most, Chomutov, Litoměřice, Louny, Žatec",
+  "sameAs": [
+    "https://github.com/Vasik96/spojeuk",
+    "https://github.com/Vasik96/spojeuk-web"
+  ]
+}
+  </script>
 </head>
 <body>
 <div class="shell" id="shell" data-tab="search">
@@ -103,6 +147,7 @@
       <section class="trips" id="trips" aria-label="Oblíbená a nedávná spojení" data-i18n-attr="aria-label:trips.aria"></section>
 
       <footer class="legal">
+        <p data-i18n="seo.about">Spoje UK je vyhledávač spojení a jízdních řádů Dopravy Ústeckého kraje (DÚK): autobusy, MHD, tramvaje, trolejbusy a vlaky v Ústí nad Labem, Teplicích, Děčíně, Mostě, Chomutově, Litoměřicích, Lounech, Žatci a v celém Ústeckém kraji. Odjezdy ze zastávek, přestupy a živá mapa poloh vozidel se zpožděním.</p>
         <p data-i18n="legal">Svobodný open-source projekt (licence MIT), není spojený s žádným dopravcem, organizátorem dopravy ani jinou organizací. Data mohou být neúplná nebo zpožděná, na kritické cesty se spoléhej na oficiální zdroje.</p>
         <p><button type="button" class="link-btn" id="about-btn" data-i18n="aboutProject">O projektu</button> · <a href="https://github.com/Vasik96/spojeuk" rel="noopener">GitHub</a> · <span id="data-info"></span></p>
       </footer>
@@ -202,7 +247,7 @@
   </form>
 </dialog>
 
-<noscript><p style="padding:2rem;font-family:sans-serif">Spoje UK potřebuje JavaScript.</p></noscript>
+<noscript><p style="padding:2rem;font-family:sans-serif">Spoje UK – spojení, jízdní řády a MHD v Ústeckém kraji. Aplikace potřebuje JavaScript.</p></noscript>
 <script src="/vendor/maplibre-gl-csp.js"></script>
 <script type="module" src="/js/app.js"></script>
 </body>

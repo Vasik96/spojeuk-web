@@ -1,7 +1,7 @@
 {
   "name": "Spoje UK",
   "short_name": "Spoje UK",
-  "description": "Spojení a živá mapa vozidel Dopravy Ústeckého kraje.",
+  "description": "Spojení, jízdní řády, MHD a živá mapa vozidel Dopravy Ústeckého kraje.",
   "lang": "cs",
   "start_url": "/",
   "scope": "/",

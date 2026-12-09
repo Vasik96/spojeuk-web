@@ -189,6 +189,7 @@ const DICT = {
     'cat.bus': 'Autobusy', 'cat.bus.note': 'včetně trolejbusů', 'cat.tram': 'Tramvaje', 'cat.metro': 'Metro', 'cat.train': 'Vlaky',
 
     // uvítání a patička
+    'seo.about': 'Spoje UK je vyhledávač spojení a jízdních řádů Dopravy Ústeckého kraje (DÚK): autobusy, MHD, tramvaje, trolejbusy a vlaky v Ústí nad Labem, Teplicích, Děčíně, Mostě, Chomutově, Litoměřicích, Lounech, Žatci a v celém Ústeckém kraji. Odjezdy ze zastávek, přestupy a živá mapa poloh vozidel se zpožděním.',
     'legal': 'Svobodný open-source projekt (licence MIT), není spojený s žádným dopravcem, organizátorem dopravy ani jinou organizací. Data mohou být neúplná nebo zpožděná, na kritické cesty se spoléhej na oficiální zdroje.',
     'legal.short': 'Svobodný open-source projekt (licence MIT), není spojený s žádným dopravcem, organizátorem dopravy ani jinou organizací. Na kritické cesty se spoléhej na oficiální zdroje.',
     'aboutProject': 'O projektu',
@@ -359,6 +360,7 @@ const DICT = {
     'mode.train': 'Train', 'mode.ferry': 'Ferry', 'mode.funicular': 'Funicular', 'mode.vehicle': 'Vehicle', 'mode.line': 'Line',
     'cat.bus': 'Buses', 'cat.bus.note': 'including trolleybuses', 'cat.tram': 'Trams', 'cat.metro': 'Metro', 'cat.train': 'Trains',
 
+    'seo.about': 'Spoje UK is a journey planner and timetable for public transport in the Ústí Region (Doprava Ústeckého kraje, DÚK): buses, city transport, trams, trolleybuses and trains in Ústí nad Labem, Teplice, Děčín, Most, Chomutov, Litoměřice, Louny, Žatec and the whole region. Departures, transfers and a live map of vehicles with delays.',
     'legal': 'A free open-source project (MIT licence), not affiliated with any operator, transport authority or other organisation. Data may be incomplete or delayed; for critical journeys rely on official sources.',
     'legal.short': 'A free open-source project (MIT licence), not affiliated with any operator, transport authority or other organisation. For critical journeys rely on official sources.',
     'aboutProject': 'About the project',
