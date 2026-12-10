@@ -41,6 +41,9 @@ export const TERMINUS_MARK_RADIUS_M = 150;   // žlutý obrys na mapě jen pří
 const TERMINUS_QUEUE_GAP_M = 60;
 const LAYOVER_DEPART_GRACE_S = 60;     // po plánovaném odjezdu se ještě chvíli ukazuje „vyjíždí“
 const LAYOVER_MAX_LEAD_S = 30 * 60;    // „spoj ještě nevyjel“ nejvýš tak dlouho před odjezdem, když vůz na výchozí není
+const LAYOVER_LATE_START_S = 5 * 60;   // po plánovaném odjezdu ještě „čeká“, když pořád stojí na výchozí
+const LAYOVER_END_EARLY_S = 3 * 60;    // u konečné dojetý i o chvíli dřív, než říká jízdní řád
+const TERMINUS_STILL_MS = 60_000;      // nepohnul se tak dlouho = stojí (fronta u žlutého vozu)
 
 /**
  * Stojí vůz v točně? Podle jízdního řádu (spoj ještě nezačal / už skončil) a vzdálenosti od výchozí / konečné zastávky.
@@ -62,8 +65,13 @@ export function detectLayover(v, first, last, dayShift, now = pragueNow(), nowMs
     if (departSec - nowSec <= LAYOVER_MAX_LEAD_S) return { kind: 'before', stop: first.name || null, departAt };
     return null;
   }
+  // odjezd už měl být, ale vůz pořád stojí na výchozí (zdroj zpoždění před odjezdem nehlásí); vůz, který už jede po
+  // trase, z toho vyřadí departedAlong
+  if (nowSec < departSec + LAYOVER_LATE_START_S && near(first)) return { kind: 'start', stop: first.name || null, departAt: nowMs + (departSec - nowSec) * 1000 };
   const plannedNow = nowSec - delay * 60;
-  if (last && last.t >= 0 && plannedNow >= last.t && near(last)) return { kind: 'end', stop: last.name || null, departAt: null };
+  // na konečnou dojel i o chvíli dřív (zdroj zpoždění zaokrouhluje); u okružních spojů až v druhé polovině jízdy
+  const endFrom = last && Math.max(last.t - LAYOVER_END_EARLY_S, (first.t + last.t) / 2);
+  if (last && last.t >= 0 && plannedNow >= endFrom && near(last)) return { kind: 'end', stop: last.name || null, departAt: null };
   return null;
 }
 
@@ -396,7 +404,9 @@ export class LiveTracker {
     }
     // fronta za žlutým vozem (i řetězem)
     if (marked.length) {
-      for (const v of vehicles) if (!v.atTerminus && atTerm(v)) queue.push(v);
+      // ve frontě: v točně podle jízdního řádu, nebo prostě stojí (spoj z JŘ nesedí: přiřazený další spoj, jiný čas)
+      const still = (v) => v.state !== 255 && (!v.movedAt || nowMs0 - v.movedAt > TERMINUS_STILL_MS);
+      for (const v of vehicles) if (!v.atTerminus && (still(v) || atTerm(v))) queue.push(v);
       for (let changed = true; changed && queue.length;) {
         changed = false;
         for (let i = queue.length - 1; i >= 0; i--) {
