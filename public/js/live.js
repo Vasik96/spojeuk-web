@@ -37,6 +37,8 @@ export const travelHeading = (v) => (v.source !== 'dpmul' && usableHeading(v.hea
 // stání v točně (port Layover.kt z appky)
 const LAYOVER_RADIUS_M = 300;          // točny a nádraží bývají rozlehlé
 export const TERMINUS_MARK_RADIUS_M = 150;   // žlutý obrys na mapě jen přímo na zastávce (ne při příjezdu / odjezdu)
+// fronta v točně: vůz v točně podle JŘ (do LAYOVER_RADIUS_M) je žlutý i dál od zastávky, když stojí u jiného žlutého
+const TERMINUS_QUEUE_GAP_M = 60;
 const LAYOVER_DEPART_GRACE_S = 60;     // po plánovaném odjezdu se ještě chvíli ukazuje „vyjíždí“
 const LAYOVER_MAX_LEAD_S = 30 * 60;    // „spoj ještě nevyjel“ nejvýš tak dlouho před odjezdem, když vůz na výchozí není
 
@@ -362,10 +364,28 @@ export class LiveTracker {
     }
     applyLineKindBatch(kindsBatch);
     // vůz stojící v točně (žlutý obrys na mapě); čas se posouvá, takže se počítá s každou dávkou
+    const atTerm = (v, radius) => {
+      const l = v._tid && v.state !== 255 ? this.layover(v, v._tid, now, radius) : null;
+      return !!l && (l.kind === 'start' || l.kind === 'end');
+    };
+    const marked = [], queue = [];
     for (const v of vehicles) {
       v.dirHeading = this.directionOf(v);
-      const l = v._tid && v.state !== 255 ? this.layover(v, v._tid, now, TERMINUS_MARK_RADIUS_M) : null;
-      v.atTerminus = !!l && (l.kind === 'start' || l.kind === 'end');
+      v.atTerminus = atTerm(v, TERMINUS_MARK_RADIUS_M);
+      if (v.atTerminus) marked.push(v);
+    }
+    // fronta za žlutým vozem (i řetězem)
+    if (marked.length) {
+      for (const v of vehicles) if (!v.atTerminus && atTerm(v)) queue.push(v);
+      for (let changed = true; changed && queue.length;) {
+        changed = false;
+        for (let i = queue.length - 1; i >= 0; i--) {
+          const v = queue[i];
+          if (marked.some((m) => distanceM(v.lat, v.lng, m.lat, m.lng) <= TERMINUS_QUEUE_GAP_M)) {
+            v.atTerminus = true; marked.push(v); queue.splice(i, 1); changed = true;
+          }
+        }
+      }
     }
     for (const v of vehicles) {
       if (v.train) { if (v.cis) this.byTrip.set(`train:${v.cis.replace(/^0+/, '')}`, v); }
