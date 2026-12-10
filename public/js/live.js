@@ -36,6 +36,7 @@ export const travelHeading = (v) => (v.source !== 'dpmul' && usableHeading(v.hea
 
 // stání v točně (port Layover.kt z appky)
 const LAYOVER_RADIUS_M = 300;          // točny a nádraží bývají rozlehlé
+export const TERMINUS_MARK_RADIUS_M = 100;   // žlutý obrys na mapě jen přímo na zastávce (ne při příjezdu / odjezdu)
 const LAYOVER_DEPART_GRACE_S = 60;     // po plánovaném odjezdu se ještě chvíli ukazuje „vyjíždí“
 const LAYOVER_MAX_LEAD_S = 30 * 60;    // „spoj ještě nevyjel“ nejvýš tak dlouho před odjezdem, když vůz na výchozí není
 
@@ -45,12 +46,12 @@ const LAYOVER_MAX_LEAD_S = 30 * 60;    // „spoj ještě nevyjel“ nejvýš ta
  * first / last = { t (s od půlnoci dne spoje), lat, lng, name }; dayShift = spoj ze včerejška (časy za 86400).
  * @returns {{ kind: 'start'|'before'|'end', stop: string|null, departAt: number|null } | null} departAt = epoch ms
  */
-export function detectLayover(v, first, last, dayShift, now = pragueNow(), nowMs = Date.now()) {
+export function detectLayover(v, first, last, dayShift, now = pragueNow(), nowMs = Date.now(), radiusM = LAYOVER_RADIUS_M) {
   if (!first || first.t < 0 || (v.ageSec || 0) > 180) return null;
   const nowSec = now.sec + (dayShift ? 86400 : 0);
   const delay = v.delay || 0;
   const departSec = first.t + Math.max(0, delay) * 60;
-  const near = (p) => (p.lat || p.lng) && distanceM(v.lat, v.lng, p.lat, p.lng) <= LAYOVER_RADIUS_M;
+  const near = (p) => (p.lat || p.lng) && distanceM(v.lat, v.lng, p.lat, p.lng) <= radiusM;
   // ještě nevyjel (+ krátká rezerva: zdroj odjezd hlásí s pár desítkami sekund zpoždění)
   if (nowSec < departSec + LAYOVER_DEPART_GRACE_S) {
     const departAt = nowMs + (departSec - nowSec) * 1000;
@@ -363,7 +364,7 @@ export class LiveTracker {
     // vůz stojící v točně (žlutý obrys na mapě); čas se posouvá, takže se počítá s každou dávkou
     for (const v of vehicles) {
       v.dirHeading = this.directionOf(v);
-      const l = v._tid && v.state !== 255 ? this.layover(v, v._tid, now) : null;
+      const l = v._tid && v.state !== 255 ? this.layover(v, v._tid, now, TERMINUS_MARK_RADIUS_M) : null;
       v.atTerminus = !!l && (l.kind === 'start' || l.kind === 'end');
     }
     for (const v of vehicles) {
@@ -431,13 +432,13 @@ export class LiveTracker {
   }
 
   /** Stání vozu v točně podle spoje [tid] z jízdního řádu webu (viz detectLayover). */
-  layover(v, tid, now = pragueNow()) {
+  layover(v, tid, now = pragueNow(), radiusM = undefined) {
     const tt = this.tt, t = tt.trips[tid];
     if (!t || !t.stops.length) return null;
     const n = t.stops.length;
     const s0 = tt.stops[t.stops[0]], sN = tt.stops[t.stops[n - 1]];
     const pt = (s, time) => ({ t: time, lat: s?.hasCoords ? s.lat : 0, lng: s?.hasCoords ? s.lng : 0, name: s ? prettyName(s.name) : null });
-    return detectLayover(v, pt(s0, t.dep[0]), pt(sN, t.arr[n - 1]), isDayShift(v, t.t0, t.t1, now), now);
+    return detectLayover(v, pt(s0, t.dep[0]), pt(sN, t.arr[n - 1]), isDayShift(v, t.t0, t.t1, now), now, undefined, radiusM);
   }
 
   /** Živé vozidlo, které jede daný spoj (nebo undefined). */
