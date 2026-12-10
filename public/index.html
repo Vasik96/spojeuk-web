@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Spoje UK – spojení, jízdní řády a MHD v Ústeckém kraji | živá mapa</title>
   <meta name="description" content="Spoje Ústeckého kraje: vyhledávání spojení, jízdní řády a odjezdy autobusů, MHD, tramvají a vlaků (Doprava Ústeckého kraje, DÚK) v Ústí nad Labem, Teplicích, Děčíně, Mostě, Litvínově a dalších městech. Živá mapa vozidel se zpožděním, funguje i offline.">
-  <meta name="keywords" content="spoje uk, spojeuk, spoje ústeckého kraje, doprava ústeckého kraje, DÚK, jízdní řády ústecký kraj, spojení ústecký kraj, mhd ústí nad labem, doprava ústí, autobusy ústí nad labem, trolejbusy ústí, mhd teplice, mhd děčín, mhd most, mhd chomutov, mhd litoměřice, vlaky ústecký kraj, odjezdy ze zastávky, zpoždění autobusů, živá mapa autobusů, poloha autobusu, vyhledávač spojení">
+  <meta name="keywords" content="spoje uk, spojeuk, spoje ústeckého kraje, doprava ústeckého kraje, DÚK, jízdní řády ústecký kraj, spojení ústecký kraj, mhd ústí nad labem, doprava ústí, autobusy ústí nad labem, trolejbusy ústí, mhd teplice, mhd děčín, mhd most, mhd litvínov, vlaky ústecký kraj, odjezdy ze zastávky, zpoždění autobusů, živá mapa autobusů, poloha autobusu, vyhledávač spojení">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://spojeuk.duckdns.org/">
   <meta name="theme-color" content="#3d9de8">
@@ -27,6 +27,16 @@
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/app.css">
   <script src="/js/theme-init.js"></script>
+  <!-- název webu ve výsledcích Googlu (místo domény): WebSite na hlavní stránce -->
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Spoje UK",
+  "alternateName": ["SpojeUK", "Spoje Ústeckého kraje"],
+  "url": "https://spojeuk.duckdns.org/"
+}
+  </script>
   <!-- strukturovaná data pro vyhledávače (název, alternativní názvy, oblast) -->
   <script type="application/ld+json">
 {
@@ -207,6 +217,7 @@
   </nav>
 </div>
 
+<div data-nosnippet>
 <dialog class="welcome" id="welcome" aria-labelledby="welcome-title">
   <form method="dialog">
     <img src="/assets/logo.svg" alt="" width="64" height="64">
@@ -221,6 +232,7 @@
     <button class="btn btn-primary" value="ok" autofocus data-i18n="welcome.start">Začít</button>
   </form>
 </dialog>
+</div>
 
 <dialog class="mini-dlg" id="github-dlg" aria-labelledby="github-title">
   <form method="dialog">
