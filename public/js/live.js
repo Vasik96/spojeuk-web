@@ -35,7 +35,7 @@ const usableHeading = (h) => Number.isFinite(h) && h !== 0;
 export const travelHeading = (v) => (v.source !== 'dpmul' && usableHeading(v.heading) ? v.heading : usableHeading(v.moveHeading) ? v.moveHeading : null);
 
 // stání v točně (port Layover.kt z appky)
-const LAYOVER_RADIUS_M = 300;          // točny a nádraží bývají rozlehlé
+const LAYOVER_RADIUS_M = 230;          // točny a nádraží bývají rozlehlé
 export const TERMINUS_MARK_RADIUS_M = 150;   // žlutý obrys na mapě jen přímo na zastávce (ne při příjezdu / odjezdu)
 // fronta v točně: vůz v točně podle JŘ (do LAYOVER_RADIUS_M) je žlutý i dál od zastávky, když stojí u jiného žlutého
 const TERMINUS_QUEUE_GAP_M = 60;
@@ -65,6 +65,24 @@ export function detectLayover(v, first, last, dayShift, now = pragueNow(), nowMs
   const plannedNow = nowSec - delay * 60;
   if (last && last.t >= 0 && plannedNow >= last.t && near(last)) return { kind: 'end', stop: last.name || null, departAt: null };
   return null;
+}
+
+// odjezd z točny (Layover.kt departedAlong v appce)
+const DEPART_CHECK_STOPS = 6, DEPART_ROUTE_OFF_M = 80, DEPART_MIN_PROGRESS_M = 40, DEPART_FORWARD_M = 10, DEPART_MOVED_RECENT_MS = 90_000;
+
+/**
+ * Vůz už vyjel z výchozí zastávky: je na trase spoje (lomená čára prvních zastávek) aspoň DEPART_MIN_PROGRESS_M za
+ * výchozí, nedávno se pohnul a jeho předchozí poloha (v.trail) je na trase za ním. Vůz stojící v točně se nepohybuje.
+ */
+export function departedAlong(v, poly, nowMs = Date.now()) {
+  if (!v.trail || !v.movedAt || nowMs - v.movedAt > DEPART_MOVED_RECENT_MS) return false;
+  const k = Math.min(poly.pts.length, DEPART_CHECK_STOPS);
+  if (k < 2) return false;
+  const head = { pts: poly.pts.slice(0, k), cum: poly.cum.slice(0, k) };
+  const here = progressAlong(head, v.lat, v.lng);
+  if (!here || here.off > DEPART_ROUTE_OFF_M || here.pos < DEPART_MIN_PROGRESS_M) return false;
+  const back = progressAlong(head, v.trail[0], v.trail[1]);
+  return !!back && back.off <= DEPART_ROUTE_OFF_M && back.pos < here.pos - DEPART_FORWARD_M;
 }
 
 /** Je spoj ze včerejška (vůz jede po půlnoci spoj, který začal včera)? Plánovaný čas „teď“ vs. rozsah spoje. */
@@ -192,11 +210,12 @@ export class LiveTracker {
   trackMotion(v, nowMs = Date.now()) {
     const uid = v.uid || vehicleUid(v);
     let st = this.motion.get(uid);
-    if (!st) { st = { pts: [], heading: null, trail: null, seen: 0 }; this.motion.set(uid, st); }
+    if (!st) { st = { pts: [], heading: null, trail: null, seen: 0, movedAt: 0 }; this.motion.set(uid, st); }
     st.seen = nowMs;
     const d = (p) => distanceM(p[0], p[1], v.lat, v.lng);
     if (st.pts.length && d(st.pts[st.pts.length - 1]) > TRACK_JUMP_M) { st.pts = []; st.heading = null; st.trail = null; }
     if (!st.pts.length || d(st.pts[st.pts.length - 1]) >= TRACK_STEP_M) {
+      if (st.pts.length) st.movedAt = nowMs;
       st.pts.push([v.lat, v.lng]);
       if (st.pts.length > TRACK_POINTS) st.pts.shift();
     }
@@ -208,6 +227,7 @@ export class LiveTracker {
     } else if (st.trail && d(st.trail) > TRACK_KEEP_M) st.trail = null;
     v.moveHeading = st.heading;
     v.trail = st.trail;
+    v.movedAt = st.movedAt;
   }
 
   /** Spoj, který byl vozu naposledy přiřazen podle polohy (stejná linka, ne starší než 10 min). */
@@ -458,7 +478,10 @@ export class LiveTracker {
     const n = t.stops.length;
     const s0 = tt.stops[t.stops[0]], sN = tt.stops[t.stops[n - 1]];
     const pt = (s, time) => ({ t: time, lat: s?.hasCoords ? s.lat : 0, lng: s?.hasCoords ? s.lng : 0, name: s ? prettyName(s.name) : null });
-    return detectLayover(v, pt(s0, t.dep[0]), pt(sN, t.arr[n - 1]), isDayShift(v, t.t0, t.t1, now), now, undefined, radiusM);
+    const l = detectLayover(v, pt(s0, t.dep[0]), pt(sN, t.arr[n - 1]), isDayShift(v, t.t0, t.t1, now), now, undefined, radiusM);
+    // jízdní řád říká „ještě nevyjel“, ale vůz už jede po trase spoje: vyjel (dřív, nebo zdroj hlásí špatné zpoždění)
+    if (l && l.kind !== 'end' && departedAlong(v, this.poly(tid))) return null;
+    return l;
   }
 
   /** Živé vozidlo, které jede daný spoj (nebo undefined). */
