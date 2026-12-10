@@ -36,7 +36,7 @@ export const travelHeading = (v) => (v.source !== 'dpmul' && usableHeading(v.hea
 
 // stání v točně (port Layover.kt z appky)
 const LAYOVER_RADIUS_M = 300;          // točny a nádraží bývají rozlehlé
-export const TERMINUS_MARK_RADIUS_M = 100;   // žlutý obrys na mapě jen přímo na zastávce (ne při příjezdu / odjezdu)
+export const TERMINUS_MARK_RADIUS_M = 150;   // žlutý obrys na mapě jen přímo na zastávce (ne při příjezdu / odjezdu)
 const LAYOVER_DEPART_GRACE_S = 60;     // po plánovaném odjezdu se ještě chvíli ukazuje „vyjíždí“
 const LAYOVER_MAX_LEAD_S = 30 * 60;    // „spoj ještě nevyjel“ nejvýš tak dlouho před odjezdem, když vůz na výchozí není
 
