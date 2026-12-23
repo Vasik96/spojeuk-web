@@ -28,7 +28,7 @@ const csPlural = (n, one, few, many) => (n === 1 ? one : n >= 2 && n <= 4 ? few 
 const DICT = {
   cs: {
     // hlavička, stránka
-    'page.title': 'MHD Ústí nad Labem, autobusy a živá mapa | Spoje UK',
+    'page.title': 'Spoje UK – MHD Ústí nad Labem, autobusy a živá mapa',
     'page.h1': 'MHD a autobusy v Ústí nad Labem a Ústeckém kraji',
     'brand.home': 'Spoje UK – úvodní stránka',
     'brand.sub': 'Doprava Ústeckého kraje',
@@ -223,7 +223,7 @@ const DICT = {
   },
 
   en: {
-    'page.title': 'Ústí nad Labem public transport and live bus map | Spoje UK',
+    'page.title': 'Spoje UK – Ústí nad Labem public transport and live bus map',
     'page.h1': 'Public transport in Ústí nad Labem and the Ústí Region',
     'brand.home': 'Spoje UK – home',
     'brand.sub': 'Ústí Region public transport',
