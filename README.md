@@ -1,5 +1,11 @@
 # Spoje UK web
 
+**Spojení, jízdní řády, MHD a živá mapa autobusů v Ústí nad Labem a Ústeckém kraji.**
+
+### 🌐 [spojeuk.duckdns.org](https://spojeuk.duckdns.org/)
+
+[📱 Aplikace pro Android](https://github.com/Vasik96/spojeuk)
+
 Webová verze Spoje UK pro všechna zařízení mimo Android: **aplikace** (`/`) s hledáním spojení a živou mapou vozidel; při prvním otevření ukáže uvítací dialog. Funguje i jako PWA (přidání na plochu, hledání offline).
 
 Bez závislostí: stačí **Node 22.5+**, žádné `npm install`, žádný build krok.
