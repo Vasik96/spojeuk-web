@@ -28,8 +28,7 @@ const csPlural = (n, one, few, many) => (n === 1 ? one : n >= 2 && n <= 4 ? few 
 const DICT = {
   cs: {
     // hlavička, stránka
-    'page.title': 'Spoje UK – MHD Ústí nad Labem, autobusy a živá mapa',
-    'page.h1': 'MHD a autobusy v Ústí nad Labem a Ústeckém kraji',
+    'page.title': 'Spoje UK – MHD, autobusy a živá mapa v Ústeckém kraji',
     'brand.home': 'Spoje UK – úvodní stránka',
     'brand.sub': 'Doprava Ústeckého kraje',
     'about': 'O aplikaci',
@@ -190,7 +189,7 @@ const DICT = {
     'cat.bus': 'Autobusy', 'cat.bus.note': 'včetně trolejbusů', 'cat.tram': 'Tramvaje', 'cat.metro': 'Metro', 'cat.train': 'Vlaky',
 
     // uvítání a patička
-    'seo.about': 'Spoje UK je vyhledávač spojení a jízdních řádů Dopravy Ústeckého kraje (DÚK): autobusy, MHD, tramvaje, trolejbusy a vlaky v Ústí nad Labem, Teplicích, Děčíně, Mostě, Litvínově a v celém Ústeckém kraji. Odjezdy ze zastávek, přestupy a živá mapa poloh vozidel se zpožděním.',
+    'seo.about': 'Spoje UK je vyhledávač spojení a jízdních řádů v Ústeckém kraji: autobusy, MHD, tramvaje, trolejbusy a vlaky v Ústí nad Labem, Teplicích, Děčíně, Mostě, Litvínově a dalších městech. Odjezdy ze zastávek, přestupy a živá mapa se zpožděním. Živé polohy vozidel ukazuje také v Libereckém a Středočeském kraji, v Praze, Plzni a Karlových Varech a u vlaků po celé republice.',
     'legal': 'Svobodný open-source projekt (licence MIT), není spojený s žádným dopravcem, organizátorem dopravy ani jinou organizací. Data mohou být neúplná nebo zpožděná, na kritické cesty se spoléhej na oficiální zdroje.',
     'legal.short': 'Svobodný open-source projekt (licence MIT), není spojený s žádným dopravcem, organizátorem dopravy ani jinou organizací. Na kritické cesty se spoléhej na oficiální zdroje.',
     'aboutProject': 'O projektu',
@@ -223,8 +222,7 @@ const DICT = {
   },
 
   en: {
-    'page.title': 'Spoje UK – Ústí nad Labem public transport and live bus map',
-    'page.h1': 'Public transport in Ústí nad Labem and the Ústí Region',
+    'page.title': 'Spoje UK – public transport and live map | Ústí Region',
     'brand.home': 'Spoje UK – home',
     'brand.sub': 'Ústí Region public transport',
     'about': 'About',
@@ -374,7 +372,7 @@ const DICT = {
     'mode.train': 'Train', 'mode.ferry': 'Ferry', 'mode.funicular': 'Funicular', 'mode.vehicle': 'Vehicle', 'mode.line': 'Line',
     'cat.bus': 'Buses', 'cat.bus.note': 'including trolleybuses', 'cat.tram': 'Trams', 'cat.metro': 'Metro', 'cat.train': 'Trains',
 
-    'seo.about': 'Spoje UK is a journey planner and timetable for public transport in the Ústí Region (Doprava Ústeckého kraje, DÚK): buses, city transport, trams, trolleybuses and trains in Ústí nad Labem, Teplice, Děčín, Most, Litvínov and the whole region. Departures, transfers and a live map of vehicles with delays.',
+    'seo.about': 'Spoje UK is a journey planner and timetable for the Ústí Region: buses, city transport, trams, trolleybuses and trains in Ústí nad Labem, Teplice, Děčín, Most, Litvínov and other towns. Departures, transfers and a live map with delays. Live vehicle positions are also shown in the Liberec and Central Bohemian Regions, Prague, Plzeň and Karlovy Vary, and for trains across the country.',
     'legal': 'A free open-source project (MIT licence), not affiliated with any operator, transport authority or other organisation. Data may be incomplete or delayed; for critical journeys rely on official sources.',
     'legal.short': 'A free open-source project (MIT licence), not affiliated with any operator, transport authority or other organisation. For critical journeys rely on official sources.',
     'aboutProject': 'About the project',
