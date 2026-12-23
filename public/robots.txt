@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /api/map-config
+Allow: /api/vehicles
 Disallow: /api/
 
 Sitemap: https://spojeuk.duckdns.org/sitemap.xml
