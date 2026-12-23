@@ -330,6 +330,9 @@ const server = http.createServer(async (req, res) => {
     if (!file) return send(req, res, 400, 'Bad Request', { 'content-type': 'text/plain' });
     // dřívější adresa aplikace (před odstraněním úvodní stránky)
     if (url.pathname === '/app' || url.pathname === '/app/') { res.writeHead(301, { location: '/' }); return res.end(); }
+    // všechno je na hlavní stránce; /mapa-autobusu rovnou otevře mapu
+    if (/^\/mapa-autobusu\/?$/.test(url.pathname)) { res.writeHead(301, { location: '/#map' }); return res.end(); }
+    if (/^\/mhd-usti-nad-labem\/?$/.test(url.pathname)) { res.writeHead(301, { location: '/' }); return res.end(); }
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       const nf = path.join(PUBLIC, '404.html');
       if (fs.existsSync(nf)) { const c = load(nf); return send(req, res, 404, c.raw, { 'content-type': MIME['.html'] }); }
