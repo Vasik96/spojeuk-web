@@ -182,7 +182,7 @@ function drawLabel(line, styleKey, phase, late, dpr, alpha = 1, target = null, t
   return { img: c, w, h };
 }
 
-/** Barva obrysu štítku: žlutá = v točně, červená = zpoždění, zelená = včas. */
+/** Barva obrysu štítku: žlutá = v točně / neznámý směr, červená = zpoždění, zelená = včas. */
 export const labelRingColor = (late, terminus) => (terminus ? TERMINUS_COLOR : late ? LATE_COLOR : ONTIME_COLOR);
 
 /** Jak daleko za obvod štítku sahá špička šipky směru (CSS px; běžný / zvýrazněný štítek). */
@@ -427,13 +427,17 @@ export class VehicleLayer {
 
   // ───── data ─────
 
-  /** Nové polohy ze serveru: každé vozidlo se k nové poloze plynule přesune (~1 s), nic se nepředpovídá. */
-  setVehicles(list) {
+  /**
+   * Nové polohy ze serveru: každé vozidlo se k nové poloze plynule přesune (~1 s), nic se nepředpovídá. [offsets] =
+   * Map uid → [dLat, dLng]: posun polohy na mapě (vlaky stálý v místě přes sebe, viz train-slots.js).
+   */
+  setVehicles(list, offsets = null) {
     const now = performance.now();
     const seen = new Set();
     for (const v of list) {
       seen.add(v.uid);
-      const x = wxOf(v.lng), y = wyOf(v.lat);
+      const off = offsets?.get(v.uid);
+      const x = wxOf(v.lng + (off ? off[1] : 0)), y = wyOf(v.lat + (off ? off[0] : 0));
       let it = this.items.get(v.uid);
       if (!it) {
         it = { fx: x, fy: y, tx: x, ty: y, t0: -1 };
@@ -466,17 +470,18 @@ export class VehicleLayer {
     const style = vehicleStyle(v);
     it.style = style;
     it.late = lateMinutes(v) > 0;
-    it.term = !!v.atTerminus;
+    // šipka směru: směr z trasy spoje / ze zdroje / z pohybu (LiveTracker.directionOf), neznámý = bez šipky
+    const hd = v.dirHeading !== undefined ? v.dirHeading : travelHeading(v);
+    // žlutý obrys: stojí v točně, nebo není známý směr (typicky někde stojí a čeká); zpoždění zůstává červené
+    it.term = !!v.atTerminus || (hd == null && !it.late);
     it.line = mapLabelText(v);
     it.stale = v.ageSec >= STALE_S;
     it.color = STYLES[style].color;
-    // tečka vozu v točně je žlutá (obrys štítku při oddálení není vidět), vánoční zůstává
-    it.dotColor = it.term && style !== 'CHRISTMAS' ? TERMINUS_COLOR : it.color;
+    // tečka vozu v točně je žlutá (obrys štítku při oddálení není vidět), vánoční zůstává; jen neznámý směr tečku nemění
+    it.dotColor = v.atTerminus && style !== 'CHRISTMAS' ? TERMINUS_COLOR : it.color;
     it.cat = vehicleCategory(v);
     it.key = `${it.line}|${style}|${it.late ? 1 : 0}|${it.stale ? 1 : 0}|${it.term ? 1 : 0}`;
-    // šipka směru jízdy (jen u štítků) v barvě obrysu, ať plynule navazuje; směr z trasy spoje / ze zdroje / z pohybu
-    // (LiveTracker.directionOf), neznámý = bez šipky
-    const hd = v.dirHeading !== undefined ? v.dirHeading : travelHeading(v);
+    // šipka směru (jen u štítků) v barvě obrysu, ať plynule navazuje
     it.dir = hd == null ? null : (hd * Math.PI) / 180;
     it.ring = labelRingColor(it.late, it.term);
     it.nubKey = it.dir == null ? null : `nub|${it.ring}|${it.stale ? 1 : 0}`;

@@ -6,6 +6,7 @@ import { Planner, describeJourney } from './planner.js';
 import { suggest, nearestPlaces } from './suggest.js';
 import { LiveTracker, fetchVehicles, sourceStatusParts, vehicleUid, travelHeading } from './live.js';
 import { VehicleHold } from './vehicle-hold.js';
+import { TrainSlots } from './train-slots.js';
 import { MapView } from './gl-map.js';
 import { VehicleLayer, CATEGORIES, vehicleStyle, baseStyle, vehicleMode, lateMinutes, STYLES, LATE_COLOR } from './vehicle-layer.js';
 import { ShapeStore, shapeFits, legRoute, osrmRoute, footRoute, footDistances, WALK_M_PER_MIN } from './shapes.js';
@@ -1394,8 +1395,16 @@ $('#clear-route-icon').addEventListener('click', clearOverlay);
 // ───────────── vozidla ─────────────
 // vůz, který na chvíli vypadne z odpovědi (PID), se na mapě 60 s drží, ať nezmizí a nevrátí se se škubnutím
 const vehicleHold = new VehicleHold();
-function updateVehicleMarkers() {
-  S.vlayer?.setVehicles(vehicleHold.apply(S.vehicles, Date.now()));
+// vlaky stálý v místě přes sebe dostanou rovnou místa za sebou po trati
+const trainSlots = new TrainSlots();
+let markerBatch = 0;
+async function updateVehicleMarkers() {
+  const list = vehicleHold.apply(S.vehicles, Date.now());
+  const batch = ++markerBatch;
+  let offsets = null;
+  try { offsets = await trainSlots.offsets(list, S.live, performance.now()); } catch { /* bez jízdního řádu: bez posunů */ }
+  // mezitím mohla přijít novější dávka: starší už do mapy nepatří
+  if (batch === markerBatch) S.vlayer?.setVehicles(list, offsets);
 }
 
 async function pollVehicles() {
